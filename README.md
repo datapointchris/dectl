@@ -334,16 +334,16 @@ A payload comes from a file, or from stdin as `-`, never from an inline argument
 ### Named payloads: a body kept beside the config and sent by name
 
 ```bash
-dectl example-pipeline lambda my-function payloads edit nightly-backfill   # opens it in $VISUAL or $EDITOR, as {} where new
-dectl example-pipeline lambda my-function run --payload nightly-backfill   # sends it
-dectl example-pipeline lambda my-function payloads                         # lists them; `payloads list --json` too
+dectl example-pipeline lambda my-function payloads edit nightly-backfill        # opens it in $VISUAL or $EDITOR, as {} where new
+dectl example-pipeline lambda my-function run --payload-name nightly-backfill   # sends it
+dectl example-pipeline lambda my-function payloads                              # lists them; `payloads list --json` too
 ```
 
 When a resource runs with the same body more than once, keep the body by name. Each one is a plain
 JSON file at `payloads/PIPELINE/KIND/ALIAS/NAME.json` beside `config.yaml`. `sfn` runs take them
 the same way. dectl sends the file as written to every environment and substitutes nothing in it.
 JSON is full of braces, so `{env}` substitution would refuse an ordinary body. `run` refuses
-`--payload` together with `--payload-file`. Given a name it does not hold, it lists the ones it does.
+`--payload-name` together with `--payload-file`. Given a name it does not hold, it lists the ones it does.
 
 `run` waits for the function's own timeout plus a margin. A call that does not answer within it is
 reported, not retried. `Invoke` is the one Lambda call that cannot be taken back, so dectl sends it

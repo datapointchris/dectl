@@ -312,9 +312,9 @@ def root_examples(pipelines: dict[str, PipelineConfig]) -> str:
 # these lines are printed with markup disabled; section headers get their style via a style arg.
 REFERENCE_INSTANCE_VERBS = [
     'glue    ALIAS  plan · deploy [--yes] · run [--follow] · logs [RUN_ID] [--follow] · runs [--limit N] [--json]',
-    'lambda  ALIAS  deploy [--publish] · run [--payload NAME|--payload-file F|-] [--json] · logs [--follow]',
+    'lambda  ALIAS  deploy [--publish] · run [--payload-name NAME|--payload-file F|-] [--json] · logs [--follow]',
     '               payloads list [--json] · payloads edit NAME   (bare payloads lists them)',
-    'sfn     ALIAS  run [--payload NAME|--payload-file F|-] [--follow] · logs [ARN] [--follow] · runs [--limit N] [--json]',
+    'sfn     ALIAS  run [--payload-name NAME|--payload-file F|-] [--follow] · logs [ARN] [--follow] · runs [--limit N] [--json]',
     '               payloads list [--json] · payloads edit NAME   (bare payloads lists them)',
     '               plan [--publish] · deploy [--publish]   (a machine configured with definition_file)',
     's3      ALIAS  mount · unmount · uri',
@@ -326,7 +326,7 @@ REFERENCE_INSTANCE_VERBS = [
 # durable execution, which spans many invocations, so invocation-shaped verbs answer nothing.
 REFERENCE_DURABLE_VERBS = [
     'lambda  ALIAS  deploy [--publish]',
-    '               run [--payload NAME|--payload-file F|-] [--async] [--name N] [--follow] [--json]',
+    '               run [--payload-name NAME|--payload-file F|-] [--async] [--name N] [--follow] [--json]',
     '               executions [--status S] [--limit N] [--qualifier Q] [--all-versions] [--json]',
     '               history [EXECUTION] [--follow] [--no-data] [--json]',
     '               logs [EXECUTION] [--follow] [--all] [--context]',

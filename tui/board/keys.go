@@ -195,7 +195,7 @@ func (b *Resources) startRun(m *gotermboard.Model, r resource, payload string) t
 		words = append(words, "--async")
 	}
 	if payload != "" {
-		words = append(words, "--payload", payload)
+		words = append(words, "--payload-name", payload)
 	}
 	runner, verb, row := b.s.runner(), r.verb(b.pipeline, words...), b.rows[r.key()]
 	doing := "running " + r.name()

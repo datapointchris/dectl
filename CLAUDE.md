@@ -74,7 +74,7 @@ names. `dectl PIPELINE list` prints the alias → AWS-name mapping.
   it, so a bucket alias of the same name is refused at load, as `JENKINS_READ_VERBS` refuses an
   action named `status` or `logs`. A test holds each set equal to its app's commands.
 - `lambda`/`sfn` `run` take payloads through `payloads.read_payload`: from `--payload-file F`,
-  from stdin as `-`, or a named payload as `--payload NAME`, never from an inline string argument.
+  from stdin as `-`, or a named payload as `--payload-name NAME`, never from an inline string argument.
 - `sfn` `plan` and `deploy` exist only for a machine naming a `definition_file`: config decides
   whether the verbs are there, as `durable` does for the lambda verbs. Both run one `prepare`, so
   `plan` refuses what `deploy` refuses. Rendering a definition lives in `src/dectl/asl.py`.

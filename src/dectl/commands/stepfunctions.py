@@ -355,7 +355,7 @@ def make_sfn_machine_app(
         epilog=(
             'Examples:\n\n'
             f'dectl {pipeline_name} sfn {alias} run\n\n'
-            f'dectl {pipeline_name} sfn {alias} run --payload nightly-backfill\n\n'
+            f'dectl {pipeline_name} sfn {alias} run --payload-name nightly-backfill\n\n'
             f'dectl {pipeline_name} sfn {alias} run --payload-file input.json --follow'
         ),
     )
@@ -366,7 +366,7 @@ def make_sfn_machine_app(
         ] = None,
         payload_name: Annotated[
             str | None,
-            typer.Option('--payload', help='A named payload, as "payloads list" lists them. Not with --payload-file.'),
+            typer.Option('--payload-name', help='A named payload, as "payloads list" lists them. Not with --payload-file.'),
         ] = None,
         follow: Annotated[bool, typer.Option('--follow', '-f', help='Tail the execution history until it finishes.')] = False,
     ) -> None:

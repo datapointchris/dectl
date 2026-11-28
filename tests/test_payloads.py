@@ -26,7 +26,7 @@ def test_a_named_payload_is_listed_edited_and_sent_by_run(monkeypatch, tmp_path)
 
     edited = runner.invoke(app, ['notifier', 'payloads', 'edit', 'nightly-backfill'])
     listed = runner.invoke(app, ['notifier', 'payloads', 'list', '--json'])
-    sent = runner.invoke(app, ['notifier', 'run', '--payload', 'nightly-backfill'])
+    sent = runner.invoke(app, ['notifier', 'run', '--payload-name', 'nightly-backfill'])
 
     held = tmp_path / 'payloads' / 'proj' / 'lambda' / 'notifier' / 'nightly-backfill.json'
     assert edited.exit_code == 0, edited.stderr
@@ -68,8 +68,8 @@ def test_run_refuses_a_payload_it_does_not_hold_or_a_second_body(monkeypatch, tm
     root.callback()(lambda: None)
     root.add_typer(make_lambda_app('proj', config.pipelines['proj'], config), name='lambda')
 
-    missing = runner.invoke(root, ['lambda', 'notifier', 'run', '--payload', 'nightly'])
-    both = runner.invoke(root, ['lambda', 'notifier', 'run', '--payload', 'nightly-backfill', '--payload-file', '-'], input='{}')
+    missing = runner.invoke(root, ['lambda', 'notifier', 'run', '--payload-name', 'nightly'])
+    both = runner.invoke(root, ['lambda', 'notifier', 'run', '--payload-name', 'nightly-backfill', '--payload-file', '-'], input='{}')
 
     assert missing.exit_code == 1
     assert 'the payloads held: nightly-backfill' in missing.stderr

@@ -248,7 +248,7 @@ def add_standard_verbs(fn_app: typer.Typer, pipeline_name: str, alias: str, conf
         epilog=(
             'Examples:\n\n'
             f'dectl {pipeline_name} lambda {alias} run\n\n'
-            f'dectl {pipeline_name} lambda {alias} run --payload nightly-backfill\n\n'
+            f'dectl {pipeline_name} lambda {alias} run --payload-name nightly-backfill\n\n'
             f'dectl {pipeline_name} lambda {alias} run --payload-file event.json\n\n'
             f'echo \'{{"key": "value"}}\' | dectl {pipeline_name} lambda {alias} run --payload-file -'
         ),
@@ -260,7 +260,7 @@ def add_standard_verbs(fn_app: typer.Typer, pipeline_name: str, alias: str, conf
         ] = None,
         payload_name: Annotated[
             str | None,
-            typer.Option('--payload', help='A named payload, as "payloads list" lists them. Not with --payload-file.'),
+            typer.Option('--payload-name', help='A named payload, as "payloads list" lists them. Not with --payload-file.'),
         ] = None,
         as_json: Annotated[bool, typer.Option('--json', help='Emit the response as machine-readable JSON to stdout.')] = False,
     ) -> None:
@@ -324,7 +324,7 @@ def add_durable_verbs(fn_app: typer.Typer, pipeline_name: str, alias: str, confi
         ] = None,
         payload_name: Annotated[
             str | None,
-            typer.Option('--payload', help='A named payload, as "payloads list" lists them. Not with --payload-file.'),
+            typer.Option('--payload-name', help='A named payload, as "payloads list" lists them. Not with --payload-file.'),
         ] = None,
         run_async: Annotated[
             bool,

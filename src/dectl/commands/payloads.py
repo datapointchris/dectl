@@ -13,7 +13,7 @@ from dectl.payloads import read_named_payload
 
 
 def make_payloads_app(pipeline_name: str, kind: str, alias: str) -> typer.Typer:
-    """`dectl PIPELINE KIND ALIAS payloads`: the named payloads `run --payload NAME` sends.
+    """`dectl PIPELINE KIND ALIAS payloads`: the named payloads `run --payload-name NAME` sends.
 
     Bare, it lists them, as `payloads list` does."""
     command = f'dectl {pipeline_name} {kind} {alias}'
@@ -53,7 +53,7 @@ def make_payloads_app(pipeline_name: str, kind: str, alias: str) -> typer.Typer:
 
     @payloads_app.command(
         'edit',
-        epilog=f'Example:\n\n{command} payloads edit nightly-backfill — then {command} run --payload nightly-backfill',
+        epilog=f'Example:\n\n{command} payloads edit nightly-backfill — then {command} run --payload-name nightly-backfill',
     )
     def edit(name: Annotated[str, typer.Argument(help='The payload to open, written as {} first where it is new.')]) -> None:
         """Open one named payload in your editor ($VISUAL, then $EDITOR), creating it as {} where it is missing.

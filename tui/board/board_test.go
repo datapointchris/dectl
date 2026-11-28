@@ -80,7 +80,7 @@ func TestTheBoardDrawsAPipelinesResourcesFromRecordedJSON(t *testing.T) {
 
 func TestRunPicksANamedPayloadRefusesASecondAndQuitWaits(t *testing.T) {
 	f := newFake(t)
-	f.answer("sales lambda process run --payload nightly-backfill", answer{Stdout: "{\n  \"ok\": true\n}\n", Sleep: 300 * time.Millisecond})
+	f.answer("sales lambda process run --payload-name nightly-backfill", answer{Stdout: "{\n  \"ok\": true\n}\n", Sleep: 300 * time.Millisecond})
 	s := f.open("", TabResources)
 	moveTo(t, s, "lambda/process")
 
@@ -101,7 +101,7 @@ func TestRunPicksANamedPayloadRefusesASecondAndQuitWaits(t *testing.T) {
 	if len(ended) != 1 || ended[0].Failed || !strings.Contains(ended[0].Said, `{ "ok": true }`) {
 		t.Errorf("quitting waited for %+v, not the one run that landed", ended)
 	}
-	if !slices.Contains(f.calls(), "sales lambda process run --payload nightly-backfill") {
+	if !slices.Contains(f.calls(), "sales lambda process run --payload-name nightly-backfill") {
 		t.Errorf("the run never reached dectl: %q", f.calls())
 	}
 }

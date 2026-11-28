@@ -67,14 +67,14 @@ def read_payload(payload_file: str | None, payload_name: str | None = None, dire
     """Resolve a run/execution payload to a JSON string.
 
     `--payload-file PATH` reads the file; `--payload-file -` reads stdin (so a payload can be
-    piped in without shell-quoting a large JSON blob); `--payload NAME` reads the named payload
+    piped in without shell-quoting a large JSON blob); `--payload-name NAME` reads the named payload
     from `directory`; nothing given defaults to an empty object. Naming both is refused, because
     either one silently winning would send a body the reader did not pick."""
     if payload_file and payload_name:
-        raise Refusal('--payload and --payload-file each name the body to send, so give one')
+        raise Refusal('--payload-name and --payload-file each name the body to send, so give one')
     if payload_name:
         if directory is None:
-            raise Refusal('--payload needs a resource whose named payloads are known')
+            raise Refusal('--payload-name needs a resource whose named payloads are known')
         return read_named_payload(named_payload_path(directory, payload_name))
     if not payload_file:
         return '{}'
