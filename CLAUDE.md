@@ -21,10 +21,17 @@ always present) because `load_config()` returns `None` rather than raising.
 
 This means the command you see depends entirely on the user's config. Each resource kind is one
 `RESOURCE_KINDS` entry in `src/dectl/resource_kinds.py`. It names the kind's word, its
-`PipelineConfig` collection, its `make_*_app` factory, its help panel and its two `list` sections.
-`make_pipeline_app`, `pipeline_summary`, `pipeline_has_commands`, `reference`, `resource_types`
-and both renderers iterate it. So a new kind costs its command module, one entry, and its lines in
-`main.py`'s `REFERENCE_*` tables, which are static grammar.
+`PipelineConfig` collection, its `make_*_app` factory, its help panel, its two `list` sections and
+its `identities`. `make_pipeline_app`, `pipeline_summary`, `pipeline_has_commands`, `reference`,
+`resource_types`, `resources_with_verbs` and both renderers iterate it. A new kind costs these:
+
+- its command module and its one entry.
+- its lines in `main.py`'s `REFERENCE_*` tables, the static grammar.
+- its section in `schemas/list.schema.json`.
+
+The board shows it from `list --json`'s `resources` with no edit. Only a run history for the board
+to draw costs a `historyReads` entry in `tui/board/resources.go`, with the read's schema and
+recording.
 `test_every_pipeline_field_is_a_resource_kind_or_named_otherwise` fails on a collection with no
 entry, and the reference test fails on a kind `reference` never names.
 
@@ -172,7 +179,10 @@ because a rejected list renders as `['a']`, which rich would eat as a style tag.
 `config edit` resolves the editor via `$VISUAL` → `$EDITOR` with no hardcoded fallback,
 `shlex.split`s it, and resolves the binary with `shutil.which`, before writing anything. Bare, it
 opens `config.yaml`, seeding the template first if none exists. `config edit NAME` opens
-`pipelines/NAME.yaml`, writing `PIPELINE_STUB` first if it is absent.
+`pipelines/NAME.yaml`, writing `PIPELINE_STUB` first if it is absent. It and `payloads edit` hand
+the file over through `external_command.edit_file`. When the editor leaves a seeded file as it
+was, `edit_file` removes it, because an exit 0 alone does not say the person saved it. A non-zero
+exit raises a `Refusal` naming what the editor left.
 
 ### Paths
 
@@ -294,11 +304,24 @@ exception: it is a few milliseconds, and the root group catches its errors.
 Bare `dectl` on a terminal, and `dectl tui`, replace the process with `dectl-tui` through
 `open_board` in `main.py`. The board is the Go module `github.com/datapointchris/dectl/tui`, built
 on gotermboard. It reads only through `dectl … --json` and acts only through dectl's verbs, so
-every AWS call stays in Python. `open_board` passes `--env` only for a source in
-`EXPLICIT_ENV_SOURCES`. Passing a config default as `--env` would make every child warn that the
-environment changed nothing. The board draws a failed read from that same stderr. The board's
-children get no `DECTL_ENV` for the same reason. Without the program on PATH, bare `dectl` prints
-the help, and on a terminal `BOARD_INSTALL_HINT`. `dectl tui` refuses with that hint.
+every AWS call stays in Python. `open_board` passes `--dectl` with `own_program()`, so the board
+runs the dectl that opened it. It passes `--env` only for the flag. `dectl-tui --env` defaults to
+an inherited `DECTL_ENV`. The board then hands it to each child as the variable, so `env --json`
+still names `DECTL_ENV` as the source. A config default passes nothing, because as `--env` it
+would make every child warn that the environment changed nothing. The board draws a failed read
+from that same stderr. After `E`, children get `--env` or nothing, and never the shell's
+`DECTL_ENV`. Without the program on PATH, bare `dectl` prints the help, and on a terminal
+`BOARD_INSTALL_HINT`. `dectl tui` refuses with that hint.
+
+**The board leaves each decision to the dectl module owning it.** It draws a row for each entry of `list --json`'s
+`resources`, in that order. `resources_with_verbs` builds each entry: its kind, alias, AWS name,
+code and identifier, and the `verbs` read off the kind's Typer tree. A Jenkins job's config-named
+commands are its `actions` instead. Each key applies where its verb is listed. Each run read
+prints `finished` and `outcome` through `run_outcome.run_fields`, from the owning module's
+state sets, and the board colors and paces from those. The one per-kind Go left is
+`historyReads`, a decoder for each run-history document. Background reads and writes run in a
+session of their own, so an MFA or `credential_process` prompt fails rather than taking the
+board's keys. A hand-over's command comes from `Runner.HandOverCommand` and keeps the terminal.
 
 **`schemas/` is the contract between the two programs.** Each `--json` read that the board decodes
 has a draft-07 schema there, with `additionalProperties: false`. `tests/test_board_reads.py`
@@ -323,8 +346,12 @@ validates that output as it prints. To make the board decode a new read, add its
 - **The board releases on its own stream**: `tui/vX.Y.Z` tags, cut by `release/resolve-version`
   from the conventional commits under `tui/`. Go resolves a nested module's versions from tags
   carrying its directory as a prefix, so the tag is also what `go install …@latest` reads. The
-  release is published with `--latest=false`, because dectl's self-update reads
-  `/releases/latest`.
+  release is not marked latest. dectl's self-update takes the repo's latest release as dectl's
+  own, so that mark stays on a dectl release. The Python stream has no path filter, so a `feat`
+  or `fix` under `tui/` cuts a dectl release too.
+- **`tui-last-used.json` is merged on every write.** `lastUsed.keep` reads the file again, applies
+  its one change and renames a temporary file over it. So a second board keeps the first board's
+  choices.
 
 ## Gotchas
 

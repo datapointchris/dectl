@@ -138,39 +138,53 @@ dectl --env prod              # the board, with every command it runs under prod
 dectl tui --view pipelines    # the board, opened on the pipelines tab
 dectl-tui --once              # one frame of the resources tab, printed at $COLUMNS by $LINES
 dectl-tui --json              # the same tab as a JSON snapshot
+DECTL_ENV=prod dectl-tui      # the board under prod, read from the variable as dectl reads it
 ```
 
 Bare `dectl` hands the terminal to `dectl-tui`, a separate program. The board reads every row
 through dectl's own `--json` reads, and every key runs one of dectl's verbs. So the board can do
-nothing that the CLI cannot. The CLI stays the one program that reaches AWS. dectl hands the board
-`--env` only where `--env` or `DECTL_ENV` chose the environment, and hands on `--no-input`. When
-`dectl-tui` is not on PATH, bare `dectl` prints the help. On a terminal it adds a line saying how
-to install the board.
+nothing that the CLI cannot. The CLI stays the one program that reaches AWS.
+
+dectl hands the board its own path as `--dectl`, so the board runs the dectl that opened it rather
+than the first one on PATH. It passes `--env` only where the flag chose the environment. The board
+inherits `DECTL_ENV` from dectl and hands it to each command as that same variable. So every
+command still reports `DECTL_ENV` as the environment's source. dectl also hands on `--no-input`.
+When `dectl-tui` is not on PATH, bare `dectl` prints the help. On a terminal it adds a line saying
+how to install the board.
 
 The pipelines tab lists each pipeline beside its count of each resource kind. `enter` opens one on
-the resources tab. That tab has a row for each resource, with its alias, its AWS name and its
-newest run. Each row reads again every 30 seconds, and every 5 seconds while any run is under way.
-When a read fails, the board keeps the last rows and draws their age and the read's stderr under
-them. The header names the environment and its source. It draws the environment red outside
+the resources tab. That tab has a row for each entry of the pipeline's `list --json` `resources`,
+with its alias, its AWS name and its newest run. Each row reads again on a steady pace, and faster
+while any run is under way. `rowsEvery` and `runningEvery` in `tui/board/session.go` set the two
+paces. When a read fails, the board keeps the last rows and draws their age and the read's stderr
+under them. The header names the environment and its source. It draws the environment red outside
 `defaults.environment`.
 
-| Key | Does | On |
+dectl reads each resource's verbs off its command tree and lists them in the resource's entry. A
+key shows only on a row whose entry lists the key's verb.
+
+| Key | Does | Shown where the resource has |
 | --- | --- | --- |
-| `enter` | opens the resource's recent runs, or its names in place | every row |
+| `enter` | opens the resource's recent runs, or its names in place | any row |
 | `esc` | back to the resources from the runs | the runs |
-| `r` | `run`, picking a named payload where the resource has any; `enter` takes the last one used | glue, lambda, sfn |
-| `e` | `payloads edit`, on a named payload or a new one | lambda, sfn |
-| `d` | `plan`, or `diff` for an Iceberg table | glue, sfn with a `definition_file`, iceberg |
-| `P` | `deploy`, asking y/N first outside the default environment | glue, lambda, sfn with a `definition_file` |
-| `l` | `logs --follow`, of the run under the cursor in the runs | glue, lambda, sfn, jenkins |
-| `a` | one of the Jenkins job's actions, followed; asks like `P` | jenkins |
+| `r` | `run`, picking a named payload where it has `payloads`; `enter` takes the last one used | `run` |
+| `e` | `payloads edit`, on a named payload or a new one | `payloads` |
+| `d` | `plan`, or `diff` where it has no `plan` | `plan` or `diff` |
+| `P` | `deploy`, asking y/N first outside the default environment | `deploy` |
+| `l` | `logs --follow`, of the run under the cursor in the runs | `logs` |
+| `a` | runs and follows an action from its config, such as a Jenkins job's, asking as `P` does | actions |
 | `w` | `monitor` | a pipeline with a `monitor` block |
 | `E` | switches the environment and reads every row again | both tabs |
-| `y` | copies the ARN, `s3://` URI or name | every row |
+| `y` | copies its ARN, `s3://` URI or name | any row |
 
 `r` never asks. The streaming keys are `l`, `w` and a followed run. Each hands the terminal to
 dectl until the stream ends. The board then waits for `enter` before it draws again. Quitting
-while a run is still starting waits until AWS accepts it.
+waits until each run started from a key has returned. A Lambda's `run` returns when the function
+does. A Glue job's or a state machine's `run` returns once it has started. The board runs a
+durable Lambda with `--async`, so its `run` returns once Lambda has taken the event.
+
+Each run read prints `finished` and `outcome` beside the service's own state. The board colors a
+run and paces its reads from those two fields, so it keeps no list of any service's states.
 
 Each `--json` document that the board reads has a JSON Schema under `schemas/`. The board's own
 `--json` snapshot has one too. dectl's tests hold its output to them, and the board's tests hold
