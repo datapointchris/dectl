@@ -1,0 +1,26 @@
+[
+  {
+    "snapshot_id": 4410381126658127109,
+    "parent_snapshot_id": 2207129855211001222,
+    "sequence_number": 4,
+    "timestamp": "2026-11-28 11:00:02.417000+00:00",
+    "operation": "append",
+    "schema_id": 0,
+    "added_records": 1200,
+    "deleted_records": null,
+    "total_records": 48200,
+    "added_data_files": 3,
+    "deleted_data_files": null,
+    "total_data_files": 41,
+    "total_delete_files": 0,
+    "total_files_size": 9182211,
+    "average_file_size": 223956,
+    "refs": [
+      "main"
+    ],
+    "summary": {
+      "added-records": "1200",
+      "total-records": "48200"
+    }
+  }
+]

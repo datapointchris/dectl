@@ -1,0 +1,103 @@
+{
+  "pipeline": "sales",
+  "resolve_paths_from": {
+    "path": "/srv/dectl-config",
+    "declared": false
+  },
+  "glue": {
+    "load": {
+      "name": "acme-dev-sales-load",
+      "script_bucket": "acme-dev-sales-scripts",
+      "script_prefix": "scripts",
+      "scripts": [
+        "load.py"
+      ],
+      "script_uris": [
+        "s3://acme-dev-sales-scripts/scripts/load.py"
+      ],
+      "managed": {
+        "max_capacity": 1.0
+      },
+      "paths": {
+        "scripts": [
+          "/srv/dectl-config/load.py"
+        ]
+      }
+    }
+  },
+  "lambda": {
+    "process": {
+      "name": "acme-dev-sales-process-orders",
+      "durable": false,
+      "source_dir": "lambdas/process",
+      "paths": {
+        "source_dir": [
+          "/srv/dectl-config/lambdas/process"
+        ]
+      }
+    },
+    "workflow": {
+      "name": "acme-dev-sales-workflow",
+      "durable": true,
+      "source_dir": "lambdas/workflow",
+      "paths": {
+        "source_dir": [
+          "/srv/dectl-config/lambdas/workflow"
+        ]
+      }
+    }
+  },
+  "sfn": {
+    "flow": {
+      "name": "acme-dev-sales-flow",
+      "log_group": "/aws/vendedlogs/states/acme-dev-sales-flow",
+      "definition_file": "flow.asl.json.tftpl",
+      "definition_substitutions": {
+        "process_arn": "arn:aws:lambda:us-east-2:123456789012:function:acme-dev-sales-process-orders",
+        "load_job": "acme-dev-sales-load",
+        "load_timeout_seconds": "3600",
+        "min_orders": "1",
+        "load_enabled": "true",
+        "landing_key": "{% 's3://acme-dev-sales-raw/orders/incoming/' & $states.input.date & '.json' %}",
+        "loaded_output": "{% $merge([$states.input, {'stage': 'loaded'}]) %}"
+      },
+      "live_alias": "live",
+      "paths": {
+        "definition_file": [
+          "/srv/dectl-config/flow.asl.json.tftpl"
+        ]
+      }
+    }
+  },
+  "s3": {
+    "raw": {
+      "bucket": "acme-dev-sales-raw"
+    },
+    "curated": {
+      "bucket": "acme-dev-sales-curated"
+    }
+  },
+  "iceberg": {
+    "events": {
+      "database": "acme_dev_sales",
+      "table": "orders",
+      "paths": {}
+    }
+  },
+  "jenkins": {
+    "job_path": "data-engineering/sales-deploy",
+    "actions": [
+      "apply",
+      "plan"
+    ]
+  },
+  "monitor": {
+    "lambdas": [
+      "process",
+      "workflow"
+    ],
+    "step_functions": [
+      "flow"
+    ]
+  }
+}
