@@ -1,10 +1,13 @@
-[
-  {
-    "name": "nightly-backfill",
-    "path": "/srv/dectl-config/payloads/sales/lambda/process/nightly-backfill.json"
-  },
-  {
-    "name": "one-customer",
-    "path": "/srv/dectl-config/payloads/sales/lambda/process/one-customer.json"
-  }
-]
+{
+  "schema_version": 1,
+  "payloads": [
+    {
+      "name": "nightly-backfill",
+      "path": "/srv/dectl-config/payloads/sales/lambda/process/nightly-backfill.json"
+    },
+    {
+      "name": "one-customer",
+      "path": "/srv/dectl-config/payloads/sales/lambda/process/one-customer.json"
+    }
+  ]
+}

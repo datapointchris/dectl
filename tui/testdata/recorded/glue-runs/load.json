@@ -1,18 +1,21 @@
-[
-  {
-    "id": "jr_7f3a91c0d2",
-    "state": "RUNNING",
-    "finished": false,
-    "outcome": null,
-    "started": "2026-11-28 14:12:00.123000+00:00",
-    "completed": null
-  },
-  {
-    "id": "jr_51be0a44e8",
-    "state": "SUCCEEDED",
-    "finished": true,
-    "outcome": "succeeded",
-    "started": "2026-11-27 14:12:00+00:00",
-    "completed": "2026-11-27 14:19:31+00:00"
-  }
-]
+{
+  "schema_version": 1,
+  "runs": [
+    {
+      "id": "jr_7f3a91c0d2",
+      "state": "RUNNING",
+      "finished": false,
+      "outcome": null,
+      "started": "2026-11-28 14:12:00.123000+00:00",
+      "completed": null
+    },
+    {
+      "id": "jr_51be0a44e8",
+      "state": "SUCCEEDED",
+      "finished": true,
+      "outcome": "succeeded",
+      "started": "2026-11-27 14:12:00+00:00",
+      "completed": "2026-11-27 14:19:31+00:00"
+    }
+  ]
+}

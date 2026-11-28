@@ -1,4 +1,5 @@
 {
+  "schema_version": 1,
   "pipeline": "sales",
   "resolve_paths_from": {
     "path": "/srv/dectl-config",

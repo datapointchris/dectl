@@ -202,6 +202,9 @@ dectl list --json | jq -r '.pipelines[].pipeline'
 
 `dectl PIPELINE list --json` prints that pipeline's fields beside `schema_version`.
 
+The board decodes one `schema_version` of each document. When dectl prints another, or none, the
+board refuses the document and says which of the two programs to update.
+
 ## `--env` — one config drives every environment by swapping one token
 
 ```yaml

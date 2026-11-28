@@ -214,8 +214,12 @@ func (s *session) header(tab, pipeline string, statuses []gotermboard.Status, no
 	return append(append(line, gotermboard.C("   ", "")), gotermboard.ReadStatus(statuses, now)...)
 }
 
+// SnapshotVersion is the schema_version of schemas/tui-snapshot.schema.json.
+const SnapshotVersion = 1
+
 // Snapshot is what a tab draws, as data: --json prints it.
 type Snapshot struct {
+	SchemaVersion      int                `json:"schema_version"`
 	View               string             `json:"view"`
 	Environment        string             `json:"environment"`
 	Source             string             `json:"source"`
@@ -250,7 +254,7 @@ type ResourceSnapshot struct {
 func (s *session) snapshot(view string) Snapshot {
 	env := s.environment.Value()
 	return Snapshot{
-		View: view, Environment: env.Environment, Source: env.Source, DefaultEnvironment: env.DefaultEnvironment,
+		SchemaVersion: SnapshotVersion, View: view, Environment: env.Environment, Source: env.Source, DefaultEnvironment: env.DefaultEnvironment,
 		Region: env.Region, Pipelines: []PipelineCounts{}, Resources: []ResourceSnapshot{},
 	}
 }

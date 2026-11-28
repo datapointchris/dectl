@@ -238,11 +238,13 @@ func TestAFailedReadKeepsTheLastRowsWithTheirAgeAndStderr(t *testing.T) {
 
 func TestAShapeTheBoardCannotDecodeNamesBothVersions(t *testing.T) {
 	f := newFake(t)
-	f.answer("sales glue load runs --limit 10 --json", answer{Stdout: `{"runs": []}`})
+	f.answer("sales glue load runs --limit 10 --json", answer{Stdout: `{"schema_version": 2, "runs": []}`})
+	f.answer("sales sfn flow runs --limit 10 --json", answer{Stdout: `[]`})
 	s := f.open("", TabResources)
 
 	contains(t, drawn(s),
-		"dectl sales glue load runs --limit 10 --json printed a shape unknown to this board",
+		"dectl sales glue load runs --limit 10 --json printed a shape unknown to this board: it is schema_version 2, and this board reads 1, so update dectl-tui",
+		"dectl sales sfn flow runs --limit 10 --json printed a shape unknown to this board: it carries no schema_version, and this board reads 1, so update dectl",
 		"dectl --version: dectl 0.0.0-fake",
 		"dectl-tui --version: dectl-tui v0.0.0-test",
 	)

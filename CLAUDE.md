@@ -336,7 +336,8 @@ validates that output as it prints. To make the board decode a new read, add its
 **Each of those documents is an object whose `schema_version` names its shape.** The schema holds
 the number as a `const`. `output.emit_document` prints a read beside the number that
 `SCHEMA_VERSIONS` gives its schema, so a collection sits under a field named for the verb. When a
-change would make an older reader misread a document, raise its number in both places.
+change would make an older reader misread a document, raise its number in both places. The board
+keeps its own `schemaVersions` in `tui/dectlcli/runner.go`, and refuses any other number.
 
 - **`env --json` carries `default_environment`**, the file's own, beside the resolved
   `environment`. The board draws the header red and asks before `P` and `a` when the two differ.
