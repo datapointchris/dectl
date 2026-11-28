@@ -2,19 +2,87 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "urn:dectl:list:v1",
   "title": "dectl list --json and dectl PIPELINE list --json",
-  "description": "Each resource by its alias and the AWS name behind it under the active environment. The root list prints every pipeline as an array, and a pipeline's list prints its one object.",
+  "description": "Each resource by its alias and the AWS name behind it under the active environment. The root list prints every pipeline under pipelines, and a pipeline's list prints that pipeline's fields beside schema_version.",
   "oneOf": [
     {
-      "type": "array",
-      "items": {
-        "$ref": "#/definitions/pipeline"
-      }
+      "$ref": "#/definitions/every_pipeline"
     },
     {
-      "$ref": "#/definitions/pipeline"
+      "$ref": "#/definitions/one_pipeline"
     }
   ],
   "definitions": {
+    "every_pipeline": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "pipelines"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "pipelines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/pipeline"
+          }
+        }
+      }
+    },
+    "one_pipeline": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "pipeline",
+        "resolve_paths_from",
+        "glue",
+        "lambda",
+        "sfn",
+        "s3",
+        "iceberg",
+        "jenkins",
+        "monitor",
+        "resources"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "pipeline": {
+          "$ref": "#/definitions/pipeline/properties/pipeline"
+        },
+        "resolve_paths_from": {
+          "$ref": "#/definitions/pipeline/properties/resolve_paths_from"
+        },
+        "glue": {
+          "$ref": "#/definitions/pipeline/properties/glue"
+        },
+        "lambda": {
+          "$ref": "#/definitions/pipeline/properties/lambda"
+        },
+        "sfn": {
+          "$ref": "#/definitions/pipeline/properties/sfn"
+        },
+        "s3": {
+          "$ref": "#/definitions/pipeline/properties/s3"
+        },
+        "iceberg": {
+          "$ref": "#/definitions/pipeline/properties/iceberg"
+        },
+        "jenkins": {
+          "$ref": "#/definitions/pipeline/properties/jenkins"
+        },
+        "monitor": {
+          "$ref": "#/definitions/pipeline/properties/monitor"
+        },
+        "resources": {
+          "$ref": "#/definitions/pipeline/properties/resources"
+        }
+      }
+    },
     "pipeline": {
       "type": "object",
       "additionalProperties": false,

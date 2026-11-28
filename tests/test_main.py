@@ -209,6 +209,7 @@ def test_env_json_carries_every_default_the_human_view_shows(monkeypatch, tmp_pa
     assert result.exit_code == 0
     published = json.loads(result.stdout)
     assert published == {
+        'schema_version': 1,
         'environment': 'prod',
         'source': '--env',
         'default_environment': 'dev',
@@ -391,14 +392,14 @@ def test_a_zero_limit_is_answered_without_reaching_aws(monkeypatch):
     monkeypatch.setattr('dectl.commands.stepfunctions.make_session', lambda _config: RefusingSession())
 
     invocations = [
-        (make_glue_app('proj', pipeline, config), ['source-copy', 'runs', '--limit', '0', '--json']),
-        (make_sfn_app('proj', pipeline, config), ['flow', 'runs', '--limit', '0', '--json']),
-        (make_lambda_app('proj', pipeline, config), ['router', 'executions', '--limit', '0', '--json']),
+        (make_glue_app('proj', pipeline, config), ['source-copy', 'runs', '--limit', '0', '--json'], 'runs'),
+        (make_sfn_app('proj', pipeline, config), ['flow', 'runs', '--limit', '0', '--json'], 'runs'),
+        (make_lambda_app('proj', pipeline, config), ['router', 'executions', '--limit', '0', '--json'], 'executions'),
     ]
-    for resource_app, argv in invocations:
+    for resource_app, argv, rows in invocations:
         result = runner.invoke(resource_app, argv)
         assert result.exit_code == 0, f'{argv}: {result.stdout}{result.exception}'
-        assert json.loads(result.stdout) == [], argv
+        assert json.loads(result.stdout)[rows] == [], argv
 
 
 class RefusingSession:

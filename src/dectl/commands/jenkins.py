@@ -11,7 +11,7 @@ from dectl.config import DectlConfig
 from dectl.config import JenkinsJobConfig
 from dectl.config import PipelineConfig
 from dectl.env import render_env_model
-from dectl.output import emit_json
+from dectl.output import emit_document
 from dectl.output import error
 from dectl.output import info
 from dectl.output import success
@@ -204,8 +204,9 @@ def make_jenkins_app(pipeline_name: str, pipeline: PipelineConfig, config: Dectl
 
         if as_json:
             outcome = None if building else ('succeeded' if result == 'SUCCESS' else 'failed')
-            emit_json(
-                {'build': display, 'number': number, 'building': building, 'result': result, 'finished': not building, 'outcome': outcome}
+            emit_document(
+                'jenkins-status',
+                {'build': display, 'number': number, 'building': building, 'result': result, 'finished': not building, 'outcome': outcome},
             )
         elif building:
             info(f'{display} - [yellow]BUILDING[/yellow]')

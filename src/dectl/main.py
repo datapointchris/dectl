@@ -32,7 +32,7 @@ from dectl.env import active_environment
 from dectl.env import set_active_environment
 from dectl.output import Refusal
 from dectl.output import console
-from dectl.output import emit_json
+from dectl.output import emit_document
 from dectl.output import error
 from dectl.output import info
 from dectl.output import stderr_console
@@ -238,7 +238,7 @@ def make_pipeline_app(name: str, pipeline: PipelineConfig, config: DectlConfig) 
     ) -> None:
         """Show this pipeline's jobs, functions, and buckets with their real AWS names."""
         if as_json:
-            emit_json(pipeline_to_dict(name, pipeline, config))
+            emit_document('list', pipeline_to_dict(name, pipeline, config))
         else:
             render_pipeline(name, pipeline)
 
@@ -602,13 +602,14 @@ def show_env(
     # `default_environment`, so a reader under --env can tell it is away from the default.
     config = require_config(())
     resolved = {field: getattr(config.defaults, field) for field in Defaults.model_fields if field != 'environment'}
-    emit_json(
+    emit_document(
+        'env',
         {
             'environment': active_environment.name,
             'source': active_environment.source,
             'default_environment': config.defaults.environment,
             **resolved,
-        }
+        },
     )
 
 
@@ -628,7 +629,7 @@ def list_all(
     config = require_config(None)
 
     if as_json:
-        emit_json([pipeline_to_dict(name, p, config) for name, p in config.pipelines.items()])
+        emit_document('list', {'pipelines': [pipeline_to_dict(name, p, config) for name, p in config.pipelines.items()]})
         return
     for name, p in config.pipelines.items():
         render_pipeline(name, p)

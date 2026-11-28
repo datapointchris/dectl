@@ -16,7 +16,7 @@ from dectl.env import render_env_model
 from dectl.env import substitute_env
 from dectl.logs import tail_glue_run
 from dectl.output import console
-from dectl.output import emit_json
+from dectl.output import emit_document
 from dectl.output import error
 from dectl.output import info
 from dectl.output import success
@@ -632,17 +632,20 @@ def make_glue_job_app(
         job_runs = [] if limit == 0 else glue.get_job_runs(JobName=job.name, MaxResults=limit).get('JobRuns', [])
 
         if as_json:
-            emit_json(
-                [
-                    {
-                        'id': r.get('Id'),
-                        'state': r.get('JobRunState'),
-                        **run_fields(r.get('JobRunState'), finished=TERMINAL_RUN_STATES, failed=FAILED_RUN_STATES),
-                        'started': r.get('StartedOn'),
-                        'completed': r.get('CompletedOn'),
-                    }
-                    for r in job_runs
-                ]
+            emit_document(
+                'glue-runs',
+                {
+                    'runs': [
+                        {
+                            'id': r.get('Id'),
+                            'state': r.get('JobRunState'),
+                            **run_fields(r.get('JobRunState'), finished=TERMINAL_RUN_STATES, failed=FAILED_RUN_STATES),
+                            'started': r.get('StartedOn'),
+                            'completed': r.get('CompletedOn'),
+                        }
+                        for r in job_runs
+                    ]
+                },
             )
             return
 

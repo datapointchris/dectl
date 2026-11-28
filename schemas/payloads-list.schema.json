@@ -3,21 +3,34 @@
   "$id": "urn:dectl:payloads-list:v1",
   "title": "dectl PIPELINE lambda|sfn ALIAS payloads list --json",
   "description": "The resource's named payloads, by name.",
-  "type": "array",
-  "items": {
-    "type": "object",
-    "additionalProperties": false,
-    "required": [
-      "name",
-      "path"
-    ],
-    "properties": {
-      "name": {
-        "type": "string",
-        "description": "What run --payload-name takes."
-      },
-      "path": {
-        "type": "string"
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "payloads"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "payloads": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "path"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "What run --payload-name takes."
+          },
+          "path": {
+            "type": "string"
+          }
+        }
       }
     }
   }

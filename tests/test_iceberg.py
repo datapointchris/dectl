@@ -503,7 +503,7 @@ def test_snapshots_json_is_a_clean_machine_readable_list(monkeypatch):
 
     assert result.exit_code == 0
     data = json.loads(result.stdout)
-    assert [row['snapshot_id'] for row in data] == [SNAP_FOUR, SNAP_THREE, SNAP_TWO, SNAP_ONE]
+    assert [row['snapshot_id'] for row in data['snapshots']] == [SNAP_FOUR, SNAP_THREE, SNAP_TWO, SNAP_ONE]
 
 
 def test_snapshots_limit_trims_to_the_newest(monkeypatch):
@@ -511,7 +511,7 @@ def test_snapshots_limit_trims_to_the_newest(monkeypatch):
 
     result = runner.invoke(app, ['events', 'snapshots', '--limit', '2', '--json'])
 
-    assert [row['snapshot_id'] for row in json.loads(result.stdout)] == [SNAP_FOUR, SNAP_THREE]
+    assert [row['snapshot_id'] for row in json.loads(result.stdout)['snapshots']] == [SNAP_FOUR, SNAP_THREE]
 
 
 def test_history_json_marks_the_abandoned_commits(monkeypatch):
@@ -520,7 +520,7 @@ def test_history_json_marks_the_abandoned_commits(monkeypatch):
     result = runner.invoke(app, ['events', 'history', '--json'])
 
     assert result.exit_code == 0
-    rows = json.loads(result.stdout)
+    rows = json.loads(result.stdout)['history']
     assert [row['snapshot_id'] for row in rows if not row['is_current_ancestor']] == [SNAP_THREE, SNAP_FOUR]
 
 
@@ -545,7 +545,9 @@ def test_limit_zero_asks_for_no_rows_on_every_verb(verb, monkeypatch):
     result = runner.invoke(app, ['events', verb, '--limit', '0', '--json'])
 
     assert result.exit_code == 0
-    assert json.loads(result.stdout) == []
+    document = json.loads(result.stdout)
+    # A read the board decodes holds its rows under a field named for its verb.
+    assert (document[verb] if isinstance(document, dict) else document) == []
 
 
 def under_root(app: typer.Typer) -> typer.Typer:

@@ -33,7 +33,7 @@ from dectl.env import render_env_model
 from dectl.env import substitute_env
 from dectl.logs import tail_execution_history
 from dectl.output import console
-from dectl.output import emit_json
+from dectl.output import emit_document
 from dectl.output import error
 from dectl.output import info
 from dectl.output import success
@@ -424,19 +424,22 @@ def make_sfn_machine_app(
         )
 
         if as_json:
-            emit_json(
-                [
-                    {
-                        'name': e.get('name'),
-                        'status': e.get('status'),
-                        **run_fields(e.get('status'), finished=FINISHED_EXECUTION_STATUSES, failed=FAILED_EXECUTION_STATUSES),
-                        'started': e.get('startDate'),
-                        'stopped': e.get('stopDate'),
-                        # What `logs` takes, so a reader of this list can tail one execution.
-                        'arn': e.get('executionArn'),
-                    }
-                    for e in executions
-                ]
+            emit_document(
+                'sfn-runs',
+                {
+                    'runs': [
+                        {
+                            'name': e.get('name'),
+                            'status': e.get('status'),
+                            **run_fields(e.get('status'), finished=FINISHED_EXECUTION_STATUSES, failed=FAILED_EXECUTION_STATUSES),
+                            'started': e.get('startDate'),
+                            'stopped': e.get('stopDate'),
+                            # What `logs` takes, so a reader of this list can tail one execution.
+                            'arn': e.get('executionArn'),
+                        }
+                        for e in executions
+                    ]
+                },
             )
             return
 

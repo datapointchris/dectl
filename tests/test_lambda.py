@@ -302,7 +302,7 @@ def test_executions_json_emits_a_stable_shape(monkeypatch):
     result = runner.invoke(durable_app(), ['workflow', 'executions', '--json'])
 
     assert result.exit_code == 0
-    assert json.loads(result.stdout) == [
+    assert json.loads(result.stdout)['executions'] == [
         {
             'name': 'order-1',
             'status': 'SUCCEEDED',

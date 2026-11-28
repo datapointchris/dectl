@@ -3,7 +3,64 @@
   "$id": "urn:dectl:glue-runs:v1",
   "title": "dectl PIPELINE glue ALIAS runs --json",
   "description": "The job's recent runs, newest first.",
-  "type": "array",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "runs"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "runs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "state",
+          "finished",
+          "outcome",
+          "started",
+          "completed"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Glue's JobRunState, such as RUNNING, SUCCEEDED or FAILED."
+          },
+          "finished": {
+            "$ref": "#/definitions/finished"
+          },
+          "outcome": {
+            "$ref": "#/definitions/outcome"
+          },
+          "started": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Python's str() of a timezone-aware datetime, such as 2026-11-28 09:12:00.123000+00:00. Null where the service gave none."
+          },
+          "completed": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Python's str() of a timezone-aware datetime, such as 2026-11-28 09:12:00.123000+00:00. Null where the service gave none."
+          }
+        }
+      }
+    }
+  },
   "definitions": {
     "finished": {
       "type": "boolean",
@@ -16,50 +73,6 @@
         null
       ],
       "description": "How a finished run ended. Null while it runs."
-    }
-  },
-  "items": {
-    "type": "object",
-    "additionalProperties": false,
-    "required": [
-      "id",
-      "state",
-      "finished",
-      "outcome",
-      "started",
-      "completed"
-    ],
-    "properties": {
-      "id": {
-        "type": "string"
-      },
-      "state": {
-        "type": [
-          "string",
-          "null"
-        ],
-        "description": "Glue's JobRunState, such as RUNNING, SUCCEEDED or FAILED."
-      },
-      "finished": {
-        "$ref": "#/definitions/finished"
-      },
-      "outcome": {
-        "$ref": "#/definitions/outcome"
-      },
-      "started": {
-        "type": [
-          "string",
-          "null"
-        ],
-        "description": "Python's str() of a timezone-aware datetime, such as 2026-11-28 09:12:00.123000+00:00. Null where the service gave none."
-      },
-      "completed": {
-        "type": [
-          "string",
-          "null"
-        ],
-        "description": "Python's str() of a timezone-aware datetime, such as 2026-11-28 09:12:00.123000+00:00. Null where the service gave none."
-      }
     }
   }
 }

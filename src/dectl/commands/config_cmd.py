@@ -21,6 +21,7 @@ from dectl.config import template_files
 from dectl.env import describe_active_environment
 from dectl.output import Refusal
 from dectl.output import console
+from dectl.output import emit_document
 from dectl.output import emit_json
 from dectl.output import error
 from dectl.output import info
@@ -80,7 +81,7 @@ def config_show(
         raise typer.Exit(1)
 
     if as_json:
-        emit_json([pipeline_to_dict(name, p, cfg) for name, p in cfg.pipelines.items()])
+        emit_document('list', {'pipelines': [pipeline_to_dict(name, p, cfg) for name, p in cfg.pipelines.items()]})
         return
 
     console.print(f'[bold]config:[/bold] {CONFIG_PATH.parent}')

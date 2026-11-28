@@ -30,7 +30,7 @@ def test_a_named_payload_is_listed_edited_and_sent_by_run(monkeypatch, tmp_path)
 
     held = tmp_path / 'payloads' / 'proj' / 'lambda' / 'notifier' / 'nightly-backfill.json'
     assert edited.exit_code == 0, edited.stderr
-    assert json.loads(listed.stdout) == [{'name': 'nightly-backfill', 'path': str(held)}]
+    assert json.loads(listed.stdout)['payloads'] == [{'name': 'nightly-backfill', 'path': str(held)}]
     assert sent.exit_code == 0, sent.stderr
     assert json.loads(client.invoke_kwargs['Payload']) == {'days': 7}
 
@@ -52,7 +52,7 @@ def test_an_editor_exiting_1_on_a_new_payload_leaves_no_payload_and_fails(monkey
     listed = runner.invoke(root, ['lambda', 'notifier', 'payloads', 'list', '--json'])
 
     assert edited.exit_code == 1
-    assert json.loads(listed.stdout) == []
+    assert json.loads(listed.stdout)['payloads'] == []
 
 
 def test_run_refuses_a_payload_it_does_not_hold_or_a_second_body(monkeypatch, tmp_path):

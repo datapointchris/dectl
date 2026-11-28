@@ -3,7 +3,69 @@
   "$id": "urn:dectl:sfn-runs:v1",
   "title": "dectl PIPELINE sfn ALIAS runs --json",
   "description": "The state machine's recent executions, newest first.",
-  "type": "array",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "runs"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "runs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "status",
+          "finished",
+          "outcome",
+          "started",
+          "stopped",
+          "arn"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Step Functions' execution status, such as RUNNING, SUCCEEDED or FAILED."
+          },
+          "finished": {
+            "$ref": "#/definitions/finished"
+          },
+          "outcome": {
+            "$ref": "#/definitions/outcome"
+          },
+          "started": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Python's str() of a timezone-aware datetime, such as 2026-11-28 09:12:00.123000+00:00. Null where the service gave none."
+          },
+          "stopped": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Python's str() of a timezone-aware datetime, such as 2026-11-28 09:12:00.123000+00:00. Null where the service gave none."
+          },
+          "arn": {
+            "type": "string",
+            "description": "What `sfn ALIAS logs` takes."
+          }
+        }
+      }
+    }
+  },
   "definitions": {
     "finished": {
       "type": "boolean",
@@ -16,55 +78,6 @@
         null
       ],
       "description": "How a finished execution ended. Null while it runs."
-    }
-  },
-  "items": {
-    "type": "object",
-    "additionalProperties": false,
-    "required": [
-      "name",
-      "status",
-      "finished",
-      "outcome",
-      "started",
-      "stopped",
-      "arn"
-    ],
-    "properties": {
-      "name": {
-        "type": "string"
-      },
-      "status": {
-        "type": [
-          "string",
-          "null"
-        ],
-        "description": "Step Functions' execution status, such as RUNNING, SUCCEEDED or FAILED."
-      },
-      "finished": {
-        "$ref": "#/definitions/finished"
-      },
-      "outcome": {
-        "$ref": "#/definitions/outcome"
-      },
-      "started": {
-        "type": [
-          "string",
-          "null"
-        ],
-        "description": "Python's str() of a timezone-aware datetime, such as 2026-11-28 09:12:00.123000+00:00. Null where the service gave none."
-      },
-      "stopped": {
-        "type": [
-          "string",
-          "null"
-        ],
-        "description": "Python's str() of a timezone-aware datetime, such as 2026-11-28 09:12:00.123000+00:00. Null where the service gave none."
-      },
-      "arn": {
-        "type": "string",
-        "description": "What `sfn ALIAS logs` takes."
-      }
     }
   }
 }

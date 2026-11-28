@@ -19,6 +19,28 @@ def emit_json(data: Any) -> None:
     print(json.dumps(data, indent=2, default=str))
 
 
+# The schema_version of each document with a schema under `schemas/`, by the schema's name. A
+# change an older reader would misread raises its number, here and in the schema's `const`.
+SCHEMA_VERSIONS = {
+    'env': 1,
+    'list': 1,
+    'glue-runs': 1,
+    'sfn-runs': 1,
+    'lambda-executions': 1,
+    'iceberg-snapshots': 1,
+    'iceberg-history': 1,
+    'jenkins-status': 1,
+    'payloads-list': 1,
+}
+
+
+def emit_document(schema: str, fields: dict[str, Any]) -> None:
+    """Print a read whose shape is `schemas/<schema>.schema.json`, with its schema_version first.
+
+    A collection is a field of the document rather than the document, so the version has a place."""
+    emit_json({'schema_version': SCHEMA_VERSIONS[schema], **fields})
+
+
 class Refusal(Exception):
     """A read that cannot answer, carrying the lines that say why.
 

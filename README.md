@@ -191,6 +191,17 @@ Each `--json` document that the board reads has a JSON Schema under `schemas/`. 
 its recordings to the same files. When the board cannot decode what dectl printed, it names both
 programs' versions rather than drawing a guess.
 
+Each of those documents is an object, and its `schema_version` says which shape it is. dectl
+raises the number on any change that an older reader would misread. When a read lists rows, it
+holds them under a field named for its verb. With no rows, that field holds `[]`:
+
+```bash
+dectl example-pipeline glue conform runs --json | jq '.runs[0].state'
+dectl list --json | jq -r '.pipelines[].pipeline'
+```
+
+`dectl PIPELINE list --json` prints that pipeline's fields beside `schema_version`.
+
 ## `--env` — one config drives every environment by swapping one token
 
 ```yaml

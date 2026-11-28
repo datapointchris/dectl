@@ -39,6 +39,7 @@ from dectl.invoke import unreachable_message
 from dectl.logs import DURABLE_OPERATION_ID_KEYS
 from dectl.logs import tail_lambda_logs
 from dectl.output import console
+from dectl.output import emit_document
 from dectl.output import emit_json
 from dectl.output import error
 from dectl.output import info
@@ -444,7 +445,7 @@ def add_durable_verbs(fn_app: typer.Typer, pipeline_name: str, alias: str, confi
             scope = asked if asked == version else f'{asked} → version {version}'
 
         if as_json:
-            emit_json([execution_to_dict(execution) for execution in found])
+            emit_document('lambda-executions', {'executions': [execution_to_dict(execution) for execution in found]})
             return
         if not found:
             info(f'no durable executions for {fn.name} ({scope})')

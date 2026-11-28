@@ -47,6 +47,7 @@ never a flag on the write, and no namespace acts bare. `glue` and `sfn` `plan` w
 A resource is named for the system it drives, so the Jenkins job is `jenkins`, never a word
 for what its builds do. `dectl reference` is the static-grammar command a config-assembled tree
 needs, and `--json` on reads goes through `output.emit_json`, which prints bare so a pipe receives only the JSON.
+When a read has a schema under `schemas/`, it goes through `output.emit_document` instead.
 
 ## The `make_*_app` factory pattern
 
@@ -331,6 +332,11 @@ recordings. So when a `--json` read renames a key, a Python test fails, not only
 `tui-snapshot.schema.json` describes the board's own `--json` output. The board's Go test
 validates that output as it prints. To make the board decode a new read, add its schema, a
 `READS` entry and a recording.
+
+**Each of those documents is an object whose `schema_version` names its shape.** The schema holds
+the number as a `const`. `output.emit_document` prints a read beside the number that
+`SCHEMA_VERSIONS` gives its schema, so a collection sits under a field named for the verb. When a
+change would make an older reader misread a document, raise its number in both places.
 
 - **`env --json` carries `default_environment`**, the file's own, beside the resolved
   `environment`. The board draws the header red and asks before `P` and `a` when the two differ.

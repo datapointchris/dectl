@@ -6,6 +6,7 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
+    "schema_version",
     "build",
     "number",
     "building",
@@ -14,6 +15,9 @@
     "outcome"
   ],
   "properties": {
+    "schema_version": {
+      "const": 1
+    },
     "build": {
       "type": "string"
     },

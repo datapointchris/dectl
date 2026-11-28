@@ -4,7 +4,7 @@ import typer
 
 from dectl import external_command
 from dectl.output import Refusal
-from dectl.output import emit_json
+from dectl.output import emit_document
 from dectl.output import info
 from dectl.payloads import named_payloads
 from dectl.payloads import payload_name_fault
@@ -28,7 +28,7 @@ def make_payloads_app(pipeline_name: str, kind: str, alias: str) -> typer.Typer:
     def print_list(as_json: bool) -> None:
         found = named_payloads(directory())
         if as_json:
-            emit_json([{'name': payload.name, 'path': str(payload.path)} for payload in found])
+            emit_document('payloads-list', {'payloads': [{'name': payload.name, 'path': str(payload.path)} for payload in found]})
             return
         if not found:
             info(f'no named payloads for {alias} in {directory()} — "{command} payloads edit NAME" writes one')

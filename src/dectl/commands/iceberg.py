@@ -23,6 +23,7 @@ from dectl.iceberg import render_snapshots_table
 from dectl.iceberg import resolve_snapshot
 from dectl.iceberg import snapshot_timestamp_ms
 from dectl.iceberg import snapshot_to_dict
+from dectl.output import emit_document
 from dectl.output import emit_json
 from dectl.output import info
 from dectl.session import make_session
@@ -78,7 +79,7 @@ def make_iceberg_table_app(pipeline_name: str, alias: str, table_config: Iceberg
         found = limited(sorted(metadata.snapshots, key=snapshot_timestamp_ms, reverse=True), limit)
 
         if as_json:
-            emit_json([snapshot_to_dict(metadata, snapshot) for snapshot in found])
+            emit_document('iceberg-snapshots', {'snapshots': [snapshot_to_dict(metadata, snapshot) for snapshot in found]})
             return
         if not found:
             info('no snapshots found')
@@ -103,7 +104,7 @@ def make_iceberg_table_app(pipeline_name: str, alias: str, table_config: Iceberg
         rows = history_rows(metadata, limit)
 
         if as_json:
-            emit_json(rows)
+            emit_document('iceberg-history', {'history': rows})
             return
         if not rows:
             info('no log entries found')
