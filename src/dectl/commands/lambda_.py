@@ -59,6 +59,10 @@ from dectl.values import refuse_unusable_values
 LOG_WINDOW_BUFFER_MS = 60_000
 
 
+def function_arn(config: DectlConfig, name: str) -> str:
+    return f'arn:aws:lambda:{config.defaults.region}:{config.defaults.account_id}:function:{name}'
+
+
 def zip_lambda(source: Path) -> Path:
     """Zip a source directory's files at the archive root, refusing to build an empty one.
 

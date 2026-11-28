@@ -4,12 +4,28 @@
   "title": "dectl PIPELINE lambda ALIAS executions --json",
   "description": "A durable function's executions, newest first. An ordinary function has no such verb.",
   "type": "array",
+  "definitions": {
+    "finished": {
+      "type": "boolean",
+      "description": "Whether the execution has ended, by the set of terminal statuses that dectl keeps for durable executions."
+    },
+    "outcome": {
+      "enum": [
+        "succeeded",
+        "failed",
+        null
+      ],
+      "description": "How a finished execution ended. Null while it runs."
+    }
+  },
   "items": {
     "type": "object",
     "additionalProperties": false,
     "required": [
       "name",
       "status",
+      "finished",
+      "outcome",
       "version",
       "started",
       "ended",
@@ -24,6 +40,12 @@
           "string",
           "null"
         ]
+      },
+      "finished": {
+        "$ref": "#/definitions/finished"
+      },
+      "outcome": {
+        "$ref": "#/definitions/outcome"
       },
       "version": {
         "type": [

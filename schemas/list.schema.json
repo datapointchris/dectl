@@ -27,11 +27,71 @@
         "s3",
         "iceberg",
         "jenkins",
-        "monitor"
+        "monitor",
+        "resources"
       ],
       "properties": {
         "pipeline": {
           "type": "string"
+        },
+        "resources": {
+          "type": "array",
+          "description": "Every resource with a command, in dectl's display order. The verbs are read off the command tree, so a reader learns from here what a resource can do.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "alias",
+              "aws_name",
+              "code",
+              "identifier",
+              "verbs",
+              "actions"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "description": "The resource command's word, such as glue or sfn."
+              },
+              "alias": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The config's key for it. Null for a kind held without aliases, such as jenkins."
+              },
+              "aws_name": {
+                "type": "string",
+                "description": "Its name in AWS, or its job path in Jenkins, under the active environment."
+              },
+              "code": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The code it runs: a Glue job's script URIs, a Lambda's source directory, or a state machine's definition file. Empty for a kind that runs none."
+              },
+              "identifier": {
+                "type": "string",
+                "description": "What a person pastes elsewhere: its ARN where dectl knows one, a bucket's s3:// URI, or else its AWS name."
+              },
+              "verbs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "dectl's own verbs under it, sorted, such as deploy, logs, plan and run."
+              },
+              "actions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The commands the config names under it, such as a Jenkins job's actions. Each one writes."
+              }
+            }
+          }
         },
         "resolve_paths_from": {
           "type": "object",

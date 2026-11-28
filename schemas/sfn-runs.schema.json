@@ -4,12 +4,28 @@
   "title": "dectl PIPELINE sfn ALIAS runs --json",
   "description": "The state machine's recent executions, newest first.",
   "type": "array",
+  "definitions": {
+    "finished": {
+      "type": "boolean",
+      "description": "Whether the execution has ended, by the set of terminal statuses that dectl keeps for Step Functions."
+    },
+    "outcome": {
+      "enum": [
+        "succeeded",
+        "failed",
+        null
+      ],
+      "description": "How a finished execution ended. Null while it runs."
+    }
+  },
   "items": {
     "type": "object",
     "additionalProperties": false,
     "required": [
       "name",
       "status",
+      "finished",
+      "outcome",
       "started",
       "stopped",
       "arn"
@@ -23,7 +39,13 @@
           "string",
           "null"
         ],
-        "description": "RUNNING, SUCCEEDED, FAILED, TIMED_OUT, ABORTED or PENDING_REDRIVE."
+        "description": "Step Functions' execution status, such as RUNNING, SUCCEEDED or FAILED."
+      },
+      "finished": {
+        "$ref": "#/definitions/finished"
+      },
+      "outcome": {
+        "$ref": "#/definitions/outcome"
       },
       "started": {
         "type": [

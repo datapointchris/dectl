@@ -4,12 +4,28 @@
   "title": "dectl PIPELINE glue ALIAS runs --json",
   "description": "The job's recent runs, newest first.",
   "type": "array",
+  "definitions": {
+    "finished": {
+      "type": "boolean",
+      "description": "Whether the run has ended, by the set of terminal states that dectl keeps for the service."
+    },
+    "outcome": {
+      "enum": [
+        "succeeded",
+        "failed",
+        null
+      ],
+      "description": "How a finished run ended. Null while it runs."
+    }
+  },
   "items": {
     "type": "object",
     "additionalProperties": false,
     "required": [
       "id",
       "state",
+      "finished",
+      "outcome",
       "started",
       "completed"
     ],
@@ -23,6 +39,12 @@
           "null"
         ],
         "description": "Glue's JobRunState, such as RUNNING, SUCCEEDED or FAILED."
+      },
+      "finished": {
+        "$ref": "#/definitions/finished"
+      },
+      "outcome": {
+        "$ref": "#/definitions/outcome"
       },
       "started": {
         "type": [

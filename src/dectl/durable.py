@@ -29,6 +29,7 @@ from dectl.output import console
 # between two commands read in one session.
 from dectl.output import format_duration
 from dectl.output import info
+from dectl.run_outcome import run_fields
 
 EXECUTION_STATUS_COLORS = {
     'RUNNING': 'cyan',
@@ -38,6 +39,8 @@ EXECUTION_STATUS_COLORS = {
     'STOPPED': 'red',
 }
 EXECUTION_STATUSES = tuple(EXECUTION_STATUS_COLORS)
+FINISHED_EXECUTION_STATUSES = frozenset(EXECUTION_STATUSES) - {'RUNNING'}
+FAILED_EXECUTION_STATUSES = FINISHED_EXECUTION_STATUSES - {'SUCCEEDED'}
 
 TERMINAL_HISTORY_EVENTS = frozenset({'ExecutionSucceeded', 'ExecutionFailed', 'ExecutionTimedOut', 'ExecutionStopped'})
 
@@ -238,6 +241,7 @@ def execution_to_dict(execution: dict) -> dict:
     return {
         'name': execution.get('DurableExecutionName'),
         'status': execution.get('Status'),
+        **run_fields(execution.get('Status'), finished=FINISHED_EXECUTION_STATUSES, failed=FAILED_EXECUTION_STATUSES),
         'version': version_of(execution),
         'started': execution.get('StartTimestamp'),
         'ended': execution.get('EndTimestamp'),

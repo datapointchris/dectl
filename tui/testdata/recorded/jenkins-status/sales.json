@@ -2,5 +2,7 @@
   "build": "#8",
   "number": 8,
   "building": false,
-  "result": "SUCCESS"
+  "result": "SUCCESS",
+  "finished": true,
+  "outcome": "succeeded"
 }

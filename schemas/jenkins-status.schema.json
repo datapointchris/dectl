@@ -9,7 +9,9 @@
     "build",
     "number",
     "building",
-    "result"
+    "result",
+    "finished",
+    "outcome"
   ],
   "properties": {
     "build": {
@@ -30,7 +32,19 @@
         "string",
         "null"
       ],
-      "description": "SUCCESS, FAILURE, UNSTABLE, ABORTED, IN PROGRESS or UNKNOWN. The command exits 3 on any but SUCCESS while the build is not running."
+      "description": "Jenkins's result for the build, such as SUCCESS or FAILURE. IN PROGRESS while it builds, and UNKNOWN where a finished build carries none."
+    },
+    "finished": {
+      "type": "boolean",
+      "description": "Whether the build has ended, which is building's negation."
+    },
+    "outcome": {
+      "enum": [
+        "succeeded",
+        "failed",
+        null
+      ],
+      "description": "succeeded for a SUCCESS, and failed for any other result once the build has ended. The command exits 3 on failed. Null while it builds."
     }
   }
 }

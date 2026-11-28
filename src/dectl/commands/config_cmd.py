@@ -1,4 +1,3 @@
-from itertools import starmap
 from pathlib import Path
 from typing import Annotated
 from typing import NoReturn
@@ -81,7 +80,7 @@ def config_show(
         raise typer.Exit(1)
 
     if as_json:
-        emit_json(list(starmap(pipeline_to_dict, cfg.pipelines.items())))
+        emit_json([pipeline_to_dict(name, p, cfg) for name, p in cfg.pipelines.items()])
         return
 
     console.print(f'[bold]config:[/bold] {CONFIG_PATH.parent}')

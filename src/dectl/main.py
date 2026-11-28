@@ -4,7 +4,6 @@ import os
 import shutil
 import sys
 from difflib import get_close_matches
-from itertools import starmap
 from typing import TYPE_CHECKING
 from typing import Annotated
 from typing import Any
@@ -232,7 +231,7 @@ def make_pipeline_app(name: str, pipeline: PipelineConfig, config: DectlConfig) 
     ) -> None:
         """Show this pipeline's jobs, functions, and buckets with their real AWS names."""
         if as_json:
-            emit_json(pipeline_to_dict(name, pipeline))
+            emit_json(pipeline_to_dict(name, pipeline, config))
         else:
             render_pipeline(name, pipeline)
 
@@ -622,7 +621,7 @@ def list_all(
     config = require_config(None)
 
     if as_json:
-        emit_json(list(starmap(pipeline_to_dict, config.pipelines.items())))
+        emit_json([pipeline_to_dict(name, p, config) for name, p in config.pipelines.items()])
         return
     for name, p in config.pipelines.items():
         render_pipeline(name, p)

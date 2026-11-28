@@ -91,6 +91,133 @@
       "plan"
     ]
   },
+  "resources": [
+    {
+      "kind": "glue",
+      "alias": "load",
+      "aws_name": "acme-prod-sales-load",
+      "code": [
+        "s3://acme-prod-sales-scripts/scripts/load.py"
+      ],
+      "identifier": "acme-prod-sales-load",
+      "verbs": [
+        "deploy",
+        "logs",
+        "plan",
+        "run",
+        "runs"
+      ],
+      "actions": []
+    },
+    {
+      "kind": "lambda",
+      "alias": "process",
+      "aws_name": "acme-prod-sales-process-orders",
+      "code": [
+        "lambdas/process"
+      ],
+      "identifier": "arn:aws:lambda:us-east-2:123456789012:function:acme-prod-sales-process-orders",
+      "verbs": [
+        "deploy",
+        "logs",
+        "payloads",
+        "run"
+      ],
+      "actions": []
+    },
+    {
+      "kind": "lambda",
+      "alias": "workflow",
+      "aws_name": "acme-prod-sales-workflow",
+      "code": [
+        "lambdas/workflow"
+      ],
+      "identifier": "arn:aws:lambda:us-east-2:123456789012:function:acme-prod-sales-workflow",
+      "verbs": [
+        "deploy",
+        "executions",
+        "history",
+        "logs",
+        "payloads",
+        "run"
+      ],
+      "actions": []
+    },
+    {
+      "kind": "sfn",
+      "alias": "flow",
+      "aws_name": "acme-prod-sales-flow",
+      "code": [
+        "flow.asl.json.tftpl"
+      ],
+      "identifier": "arn:aws:states:us-east-2:123456789012:stateMachine:acme-prod-sales-flow",
+      "verbs": [
+        "deploy",
+        "logs",
+        "payloads",
+        "plan",
+        "run",
+        "runs"
+      ],
+      "actions": []
+    },
+    {
+      "kind": "s3",
+      "alias": "raw",
+      "aws_name": "acme-prod-sales-raw",
+      "code": [],
+      "identifier": "s3://acme-prod-sales-raw",
+      "verbs": [
+        "mount",
+        "unmount",
+        "uri"
+      ],
+      "actions": []
+    },
+    {
+      "kind": "s3",
+      "alias": "curated",
+      "aws_name": "acme-prod-sales-curated",
+      "code": [],
+      "identifier": "s3://acme-prod-sales-curated",
+      "verbs": [
+        "mount",
+        "unmount",
+        "uri"
+      ],
+      "actions": []
+    },
+    {
+      "kind": "iceberg",
+      "alias": "events",
+      "aws_name": "acme_prod_sales.orders",
+      "code": [],
+      "identifier": "acme_prod_sales.orders",
+      "verbs": [
+        "branches",
+        "diff",
+        "files",
+        "history",
+        "snapshots"
+      ],
+      "actions": []
+    },
+    {
+      "kind": "jenkins",
+      "alias": null,
+      "aws_name": "data-engineering/sales-deploy",
+      "code": [],
+      "identifier": "data-engineering/sales-deploy",
+      "verbs": [
+        "logs",
+        "status"
+      ],
+      "actions": [
+        "apply",
+        "plan"
+      ]
+    }
+  ],
   "monitor": {
     "lambdas": [
       "process",

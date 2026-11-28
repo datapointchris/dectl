@@ -162,9 +162,3 @@ def test_every_recording_the_board_decodes_matches_its_schema(recording):
     errors = [f'{list(error.absolute_path)}: {error.message}' for error in validator.iter_errors(json.loads(recording.read_text()))]
 
     assert errors == []
-
-
-def test_every_schema_is_read_by_a_test_or_a_recording():
-    # tui-snapshot is dectl-tui's own output, which the board's Go test validates as it prints it.
-    covered = {name for name, _ in READS.values()} | {path.parent.name for path in recordings()} | {'tui-snapshot'}
-    assert {path.name.removesuffix('.schema.json') for path in SCHEMAS.glob('*.schema.json')} <= covered

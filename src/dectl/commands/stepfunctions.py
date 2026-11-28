@@ -40,14 +40,18 @@ from dectl.output import success
 from dectl.output import warn
 from dectl.payloads import payloads_dir
 from dectl.payloads import read_payload
+from dectl.run_outcome import run_fields
 from dectl.session import make_session
 from dectl.values import refuse_unusable_values
 
 EXECUTION_STATUS_COLORS = {'SUCCEEDED': 'green', 'FAILED': 'red', 'ABORTED': 'red', 'TIMED_OUT': 'red', 'RUNNING': 'cyan'}
+# An execution in any other status, RUNNING or PENDING_REDRIVE, may still change.
+FINISHED_EXECUTION_STATUSES = frozenset({'SUCCEEDED', 'FAILED', 'ABORTED', 'TIMED_OUT'})
+FAILED_EXECUTION_STATUSES = FINISHED_EXECUTION_STATUSES - {'SUCCEEDED'}
 
 
-def state_machine_arn(config: DectlConfig, sfn: StepFunctionConfig) -> str:
-    return f'arn:aws:states:{config.defaults.region}:{config.defaults.account_id}:stateMachine:{sfn.name}'
+def state_machine_arn(config: DectlConfig, name: str) -> str:
+    return f'arn:aws:states:{config.defaults.region}:{config.defaults.account_id}:stateMachine:{name}'
 
 
 def alias_arn(machine_arn: str, alias: str) -> str:
@@ -236,7 +240,7 @@ def add_definition_verbs(
         source = resolve_from_root(pipeline, substitute_env(definition_file))
         template = read_definition_template(source)
         rendering = render_definition(template, sfn.definition_substitutions)
-        machine_arn = state_machine_arn(config, sfn)
+        machine_arn = state_machine_arn(config, sfn.name)
         if rendering.problems:
             refuse_template_problems(source, template, sfn, config, machine_arn, rendering.problems)
         rendered = parse_rendered(source, rendering.text)
@@ -370,7 +374,7 @@ def make_sfn_machine_app(
         sfn = resolved()
         payload = read_payload(payload_file, payload_name, payloads_dir(pipeline_name, StepFunctionConfig.RESOURCE, alias))
         client = make_session(config).client('stepfunctions')
-        arn = state_machine_arn(config, sfn)
+        arn = state_machine_arn(config, sfn.name)
 
         resp = client.start_execution(stateMachineArn=arn, input=payload)
         execution_arn = resp['executionArn']
@@ -395,7 +399,7 @@ def make_sfn_machine_app(
         client = make_session(config).client('stepfunctions')
 
         if not execution:
-            execution = latest_execution_arn(client, state_machine_arn(config, sfn))
+            execution = latest_execution_arn(client, state_machine_arn(config, sfn.name))
             if not execution:
                 error('no executions found for this state machine')
                 raise typer.Exit(1)
@@ -416,7 +420,7 @@ def make_sfn_machine_app(
         executions = (
             []
             if limit == 0
-            else client.list_executions(stateMachineArn=state_machine_arn(config, sfn), maxResults=limit).get('executions', [])
+            else client.list_executions(stateMachineArn=state_machine_arn(config, sfn.name), maxResults=limit).get('executions', [])
         )
 
         if as_json:
@@ -425,6 +429,7 @@ def make_sfn_machine_app(
                     {
                         'name': e.get('name'),
                         'status': e.get('status'),
+                        **run_fields(e.get('status'), finished=FINISHED_EXECUTION_STATUSES, failed=FAILED_EXECUTION_STATUSES),
                         'started': e.get('startDate'),
                         'stopped': e.get('stopDate'),
                         # What `logs` takes, so a reader of this list can tail one execution.

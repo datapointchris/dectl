@@ -306,6 +306,8 @@ def test_executions_json_emits_a_stable_shape(monkeypatch):
         {
             'name': 'order-1',
             'status': 'SUCCEEDED',
+            'finished': True,
+            'outcome': 'succeeded',
             'version': '7',
             'started': '2026-07-30 12:00:00',
             'ended': '2026-07-30 12:01:00',

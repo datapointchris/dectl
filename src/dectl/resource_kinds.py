@@ -12,13 +12,17 @@ from typing import Any
 from typing import NamedTuple
 
 import typer
+from typer.core import TyperGroup
+from typer.main import get_command
 
 from dectl.commands.glue import make_glue_app
 from dectl.commands.iceberg import make_iceberg_app
 from dectl.commands.jenkins import make_jenkins_app
+from dectl.commands.lambda_ import function_arn
 from dectl.commands.lambda_ import make_lambda_app
 from dectl.commands.s3 import make_s3_app
 from dectl.commands.stepfunctions import make_sfn_app
+from dectl.commands.stepfunctions import state_machine_arn
 from dectl.config import DectlConfig
 from dectl.config import GlueJobConfig
 from dectl.config import IcebergTableConfig
@@ -27,6 +31,7 @@ from dectl.config import LambdaConfig
 from dectl.config import PipelineConfig
 from dectl.config import StepFunctionConfig
 from dectl.env import substitute_env
+from dectl.values import bucket_uri
 from dectl.values import join_uri
 
 # One kind's resolved paths: alias -> config key -> each path the key names.
@@ -44,6 +49,20 @@ class ViewRow(NamedTuple):
     details: list[str]
 
 
+class Identity(NamedTuple):
+    """What names one resource outside dectl, as each `resources` entry of `list --json` carries it."""
+
+    aws_name: str
+    # The code it runs: a Glue job's script URIs, a Lambda's source directory, a state machine's definition file.
+    code: list[str]
+    # What a person pastes elsewhere: its ARN where dectl knows one, a bucket's s3:// URI, or else its AWS name.
+    identifier: str
+
+
+# One kind's identities by alias, or under None for a kind held without aliases.
+Identities = dict[str | None, Identity]
+
+
 class ResourceKind(NamedTuple):
     """One kind of resource, and everything the command tree and `list` need from it."""
 
@@ -54,6 +73,7 @@ class ResourceKind(NamedTuple):
     make_app: Callable[[str, PipelineConfig, DectlConfig], typer.Typer]
     json_section: Callable[[PipelineConfig, AliasPaths], Any]
     view_rows: Callable[[PipelineConfig], list[ViewRow]]
+    identities: Callable[[PipelineConfig, DectlConfig], Identities]
     panel: str = 'Resources'
     # The names the root help lists after the word, where they are not the aliases.
     names: Callable[[PipelineConfig], list[str]] | None = None
@@ -136,6 +156,12 @@ def glue_rows(pipeline: PipelineConfig) -> list[ViewRow]:
     return rows
 
 
+def glue_identities(pipeline: PipelineConfig, _config: DectlConfig) -> Identities:
+    return {
+        alias: Identity(substitute_env(job.name), script_uris(job), substitute_env(job.name)) for alias, job in pipeline.glue_jobs.items()
+    }
+
+
 def lambda_json(pipeline: PipelineConfig, paths: AliasPaths) -> dict[str, Any]:
     return {
         alias: {
@@ -151,6 +177,14 @@ def lambda_json(pipeline: PipelineConfig, paths: AliasPaths) -> dict[str, Any]:
 def lambda_rows(pipeline: PipelineConfig) -> list[ViewRow]:
     # Worth calling out inline: a durable function carries a different set of verbs.
     return [ViewRow(alias, f'{substitute_env(fn.name)}{" (durable)" if fn.durable else ""}', []) for alias, fn in pipeline.lambdas.items()]
+
+
+def lambda_identities(pipeline: PipelineConfig, config: DectlConfig) -> Identities:
+    identities: Identities = {}
+    for alias, fn in pipeline.lambdas.items():
+        name = substitute_env(fn.name)
+        identities[alias] = Identity(name, [substitute_env(fn.source_dir)], function_arn(config, name))
+    return identities
 
 
 def sfn_json(pipeline: PipelineConfig, paths: AliasPaths) -> dict[str, Any]:
@@ -179,6 +213,15 @@ def sfn_rows(pipeline: PipelineConfig) -> list[ViewRow]:
     return rows
 
 
+def sfn_identities(pipeline: PipelineConfig, config: DectlConfig) -> Identities:
+    identities: Identities = {}
+    for alias, sfn in pipeline.step_functions.items():
+        name = substitute_env(sfn.name)
+        code = [substitute_env(sfn.definition_file)] if sfn.definition_file is not None else []
+        identities[alias] = Identity(name, code, state_machine_arn(config, name))
+    return identities
+
+
 def s3_json(pipeline: PipelineConfig, _paths: AliasPaths) -> dict[str, Any]:
     # A bucket names no local file, so its entries carry no `paths`.
     return {alias: {'bucket': substitute_env(bucket)} for alias, bucket in pipeline.buckets.items()}
@@ -186,6 +229,10 @@ def s3_json(pipeline: PipelineConfig, _paths: AliasPaths) -> dict[str, Any]:
 
 def s3_rows(pipeline: PipelineConfig) -> list[ViewRow]:
     return [ViewRow(alias, substitute_env(bucket), []) for alias, bucket in pipeline.buckets.items()]
+
+
+def s3_identities(pipeline: PipelineConfig, _config: DectlConfig) -> Identities:
+    return {alias: Identity(substitute_env(bucket), [], bucket_uri(substitute_env(bucket))) for alias, bucket in pipeline.buckets.items()}
 
 
 def iceberg_json(pipeline: PipelineConfig, paths: AliasPaths) -> dict[str, Any]:
@@ -206,6 +253,14 @@ def iceberg_rows(pipeline: PipelineConfig) -> list[ViewRow]:
     ]
 
 
+def iceberg_identities(pipeline: PipelineConfig, _config: DectlConfig) -> Identities:
+    identities: Identities = {}
+    for alias, table in pipeline.iceberg_tables.items():
+        name = f'{substitute_env(table.database)}.{substitute_env(table.table)}'
+        identities[alias] = Identity(name, [], name)
+    return identities
+
+
 def jenkins_json(pipeline: PipelineConfig, _paths: AliasPaths) -> dict[str, Any] | None:
     # The block decides whether a `jenkins` command exists and which verbs it has, so it is shown
     # whether or not `config.yaml` names a server.
@@ -221,6 +276,11 @@ def jenkins_rows(pipeline: PipelineConfig) -> list[ViewRow]:
     return [ViewRow('', f'{substitute_env(job.job_path)} (actions: {actions})', [])]
 
 
+def jenkins_identities(pipeline: PipelineConfig, _config: DectlConfig) -> Identities:
+    job = pipeline.jenkins
+    return {} if job is None else {None: Identity(substitute_env(job.job_path), [], substitute_env(job.job_path))}
+
+
 def jenkins_actions(pipeline: PipelineConfig) -> list[str]:
     return list(pipeline.jenkins.actions) if pipeline.jenkins else []
 
@@ -231,17 +291,18 @@ def jenkins_server_named(config: DectlConfig) -> bool:
 
 # In display order: the root summary, `reference`, `resource_types` and `list` follow it.
 RESOURCE_KINDS = (
-    ResourceKind(GlueJobConfig.RESOURCE, 'glue_jobs', make_glue_app, glue_json, glue_rows),
-    ResourceKind(LambdaConfig.RESOURCE, 'lambdas', make_lambda_app, lambda_json, lambda_rows),
-    ResourceKind(StepFunctionConfig.RESOURCE, 'step_functions', make_sfn_app, sfn_json, sfn_rows),
-    ResourceKind(PipelineConfig.site_resource('buckets'), 'buckets', make_s3_app, s3_json, s3_rows),
-    ResourceKind(IcebergTableConfig.RESOURCE, 'iceberg_tables', make_iceberg_app, iceberg_json, iceberg_rows),
+    ResourceKind(GlueJobConfig.RESOURCE, 'glue_jobs', make_glue_app, glue_json, glue_rows, glue_identities),
+    ResourceKind(LambdaConfig.RESOURCE, 'lambdas', make_lambda_app, lambda_json, lambda_rows, lambda_identities),
+    ResourceKind(StepFunctionConfig.RESOURCE, 'step_functions', make_sfn_app, sfn_json, sfn_rows, sfn_identities),
+    ResourceKind(PipelineConfig.site_resource('buckets'), 'buckets', make_s3_app, s3_json, s3_rows, s3_identities),
+    ResourceKind(IcebergTableConfig.RESOURCE, 'iceberg_tables', make_iceberg_app, iceberg_json, iceberg_rows, iceberg_identities),
     ResourceKind(
         JenkinsJobConfig.RESOURCE,
         'jenkins',
         make_jenkins_app,
         jenkins_json,
         jenkins_rows,
+        jenkins_identities,
         panel='Pipeline',
         names=jenkins_actions,
         needs=jenkins_server_named,
@@ -252,3 +313,26 @@ RESOURCE_KINDS = (
 def attached_kinds(pipeline: PipelineConfig, config: DectlConfig) -> list[ResourceKind]:
     """The kinds this pipeline has a command for, in display order."""
     return [kind for kind in RESOURCE_KINDS if kind.attached(pipeline, config)]
+
+
+def resources_with_verbs(name: str, pipeline: PipelineConfig, config: DectlConfig) -> list[dict[str, Any]]:
+    """Every resource with a command, in display order, with what names it and the verbs under it.
+
+    Each kind's factory builds the command tree, and the verbs are read off it. So `list --json`
+    and a command line answer from one place what a resource can do. A kind held without aliases,
+    as `jenkins` is, is one resource whose alias is None. The commands the config names for it,
+    which `names` lists, are its `actions` rather than verbs, because their words are the
+    config's and say nothing of what they do."""
+    resources: list[dict[str, Any]] = []
+    for kind in attached_kinds(pipeline, config):
+        group = get_command(kind.make_app(name, pipeline, config))
+        assert isinstance(group, TyperGroup)
+        for alias, identity in kind.identities(pipeline, config).items():
+            if alias is None:
+                actions = kind.names(pipeline) if kind.names else []
+                verbs = sorted(set(group.commands) - set(actions))
+            else:
+                app = group.commands.get(alias)
+                actions, verbs = [], sorted(app.commands) if isinstance(app, TyperGroup) else []
+            resources.append({'kind': kind.word, 'alias': alias, **identity._asdict(), 'verbs': verbs, 'actions': actions})
+    return resources
