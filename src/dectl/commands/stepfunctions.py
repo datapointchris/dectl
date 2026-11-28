@@ -21,6 +21,7 @@ from dectl.asl import TemplateProblem
 from dectl.asl import definition_diff
 from dectl.asl import render_definition
 from dectl.asl import suggest_substitutions
+from dectl.commands.payloads import make_payloads_app
 from dectl.config import DectlConfig
 from dectl.config import PipelineConfig
 from dectl.config import StepFunctionConfig
@@ -37,6 +38,7 @@ from dectl.output import error
 from dectl.output import info
 from dectl.output import success
 from dectl.output import warn
+from dectl.payloads import payloads_dir
 from dectl.payloads import read_payload
 from dectl.session import make_session
 from dectl.values import refuse_unusable_values
@@ -349,6 +351,7 @@ def make_sfn_machine_app(
         epilog=(
             'Examples:\n\n'
             f'dectl {pipeline_name} sfn {alias} run\n\n'
+            f'dectl {pipeline_name} sfn {alias} run --payload nightly-backfill\n\n'
             f'dectl {pipeline_name} sfn {alias} run --payload-file input.json --follow'
         ),
     )
@@ -357,11 +360,15 @@ def make_sfn_machine_app(
             str | None,
             typer.Option('--payload-file', help='JSON input: a file path, or - for stdin. Defaults to {}.'),
         ] = None,
+        payload_name: Annotated[
+            str | None,
+            typer.Option('--payload', help='A named payload, as "payloads list" lists them. Not with --payload-file.'),
+        ] = None,
         follow: Annotated[bool, typer.Option('--follow', '-f', help='Tail the execution history until it finishes.')] = False,
     ) -> None:
         """Start a state machine execution and print its ARN (add --follow to tail its history)."""
         sfn = resolved()
-        payload = read_payload(payload_file)
+        payload = read_payload(payload_file, payload_name, payloads_dir(pipeline_name, StepFunctionConfig.RESOURCE, alias))
         client = make_session(config).client('stepfunctions')
         arn = state_machine_arn(config, sfn)
 
@@ -420,6 +427,8 @@ def make_sfn_machine_app(
                         'status': e.get('status'),
                         'started': e.get('startDate'),
                         'stopped': e.get('stopDate'),
+                        # What `logs` takes, so a reader of this list can tail one execution.
+                        'arn': e.get('executionArn'),
                     }
                     for e in executions
                 ]
@@ -447,6 +456,7 @@ def make_sfn_machine_app(
             )
         console.print(table)
 
+    sfn_app.add_typer(make_payloads_app(pipeline_name, StepFunctionConfig.RESOURCE, alias), name='payloads')
     return sfn_app
 
 

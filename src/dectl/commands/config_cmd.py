@@ -1,6 +1,3 @@
-import os
-import shlex
-import shutil
 from itertools import starmap
 from pathlib import Path
 from typing import Annotated
@@ -23,6 +20,7 @@ from dectl.config import pipelines_dir
 from dectl.config import report_config_error
 from dectl.config import template_files
 from dectl.env import describe_active_environment
+from dectl.output import Refusal
 from dectl.output import console
 from dectl.output import emit_json
 from dectl.output import error
@@ -164,19 +162,12 @@ def config_edit(
         error(fault)
         raise typer.Exit(1)
 
-    editor = os.environ.get('VISUAL') or os.environ.get('EDITOR')
-    if not editor:
-        error('no editor configured — set $VISUAL or $EDITOR')
-        raise typer.Exit(1)
-
-    # $EDITOR may carry arguments (e.g. "code --wait", "emacsclient -nw"), so split it and
-    # resolve the binary to a full path — this keeps the user's full intent (including any
-    # --wait) and satisfies bandit's partial-path check (B607) without a nosec.
-    parts = shlex.split(editor)
-    editor_bin = shutil.which(parts[0])
-    if editor_bin is None:
-        error(f'editor not found on PATH: {parts[0]}')
-        raise typer.Exit(1)
+    try:
+        editor = external_command.editor_argv()
+    except Refusal as refused:
+        for line in refused.lines:
+            error(line)
+        raise typer.Exit(1) from refused
 
     path = CONFIG_PATH
     if pipeline is None and not CONFIG_PATH.exists():
@@ -189,7 +180,7 @@ def config_edit(
             path.write_text(PIPELINE_STUB.format(name=pipeline))
             info(f'created {path}')
 
-    external_command.run([editor_bin, *parts[1:], str(path)], capture=False)
+    external_command.run([*editor, str(path)], capture=False)
 
 
 @config_app.command(

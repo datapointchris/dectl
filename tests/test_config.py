@@ -251,6 +251,7 @@ UNCHECKED_FIELDS = {
     (Defaults, 'account_id'): 'the AWS account; every call is made against it and AWS reports a mismatch',
     (Defaults, 'region'): 'an AWS region; botocore rejects one that does not exist',
     (Defaults, 'environment'): 'the default {env} substitution, which names nothing on its own',
+    (Defaults, 'environments'): 'the {env} substitutions the board offers, each naming nothing on its own',
     (Defaults, 'aws_profile'): 'a local AWS profile; make_session is where a missing one is reported',
     (JenkinsConfig, 'url'): 'a Jenkins base URL; the request is what fails on a wrong one',
     (JenkinsConfig, 'user'): 'a Jenkins username; Jenkins authenticates it',

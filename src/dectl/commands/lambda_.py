@@ -10,6 +10,7 @@ from botocore.exceptions import ConnectTimeoutError
 from botocore.exceptions import EndpointConnectionError
 from botocore.exceptions import ReadTimeoutError
 
+from dectl.commands.payloads import make_payloads_app
 from dectl.config import DectlConfig
 from dectl.config import LambdaConfig
 from dectl.config import PipelineConfig
@@ -42,6 +43,7 @@ from dectl.output import emit_json
 from dectl.output import error
 from dectl.output import info
 from dectl.output import success
+from dectl.payloads import payloads_dir
 from dectl.payloads import read_payload
 from dectl.session import make_session
 from dectl.values import FAULT_REPORTING
@@ -230,6 +232,7 @@ def make_lambda_function_app(
         add_durable_verbs(fn_app, pipeline_name, alias, config, resolved)
     else:
         add_standard_verbs(fn_app, pipeline_name, alias, config, resolved)
+    fn_app.add_typer(make_payloads_app(pipeline_name, LambdaConfig.RESOURCE, alias), name='payloads')
 
     return fn_app
 
@@ -241,6 +244,7 @@ def add_standard_verbs(fn_app: typer.Typer, pipeline_name: str, alias: str, conf
         epilog=(
             'Examples:\n\n'
             f'dectl {pipeline_name} lambda {alias} run\n\n'
+            f'dectl {pipeline_name} lambda {alias} run --payload nightly-backfill\n\n'
             f'dectl {pipeline_name} lambda {alias} run --payload-file event.json\n\n'
             f'echo \'{{"key": "value"}}\' | dectl {pipeline_name} lambda {alias} run --payload-file -'
         ),
@@ -249,6 +253,10 @@ def add_standard_verbs(fn_app: typer.Typer, pipeline_name: str, alias: str, conf
         payload_file: Annotated[
             str | None,
             typer.Option('--payload-file', help='JSON event: a file path, or - for stdin. Defaults to {}.'),
+        ] = None,
+        payload_name: Annotated[
+            str | None,
+            typer.Option('--payload', help='A named payload, as "payloads list" lists them. Not with --payload-file.'),
         ] = None,
         as_json: Annotated[bool, typer.Option('--json', help='Emit the response as machine-readable JSON to stdout.')] = False,
     ) -> None:
@@ -261,7 +269,7 @@ def add_standard_verbs(fn_app: typer.Typer, pipeline_name: str, alias: str, conf
         """
 
         fn = resolved()
-        payload = read_payload(payload_file)
+        payload = read_payload(payload_file, payload_name, payloads_dir(pipeline_name, LambdaConfig.RESOURCE, alias))
         session = make_session(config)
         read_timeout = invoke_read_timeout(session.client('lambda'), fn)
         invoke_client = make_invoke_client(session, read_timeout)
@@ -310,6 +318,10 @@ def add_durable_verbs(fn_app: typer.Typer, pipeline_name: str, alias: str, confi
             str | None,
             typer.Option('--payload-file', help='JSON event: a file path, or - for stdin. Defaults to {}.'),
         ] = None,
+        payload_name: Annotated[
+            str | None,
+            typer.Option('--payload', help='A named payload, as "payloads list" lists them. Not with --payload-file.'),
+        ] = None,
         run_async: Annotated[
             bool,
             typer.Option('--async', help='Queue the event and return immediately, lifting the 15-minute synchronous cap.'),
@@ -331,7 +343,7 @@ def add_durable_verbs(fn_app: typer.Typer, pipeline_name: str, alias: str, confi
         """
 
         fn = resolved()
-        payload = read_payload(payload_file)
+        payload = read_payload(payload_file, payload_name, payloads_dir(pipeline_name, LambdaConfig.RESOURCE, alias))
         session = make_session(config)
         client = session.client('lambda')
         # After run_async, never before it: an Event invoke waits on Lambda taking the event, which

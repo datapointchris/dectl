@@ -1,3 +1,4 @@
+import datetime as dt
 import json
 
 import pytest
@@ -30,8 +31,8 @@ def make_config(step_functions: dict) -> DectlConfig:
 @pytest.mark.parametrize(
     ('machine', 'verbs'),
     [
-        ({'name': 'my-flow'}, {'run', 'logs', 'runs'}),
-        ({'name': 'my-flow', 'definition_file': 'flow.asl.json'}, {'plan', 'deploy', 'run', 'logs', 'runs'}),
+        ({'name': 'my-flow'}, {'run', 'logs', 'runs', 'payloads'}),
+        ({'name': 'my-flow', 'definition_file': 'flow.asl.json'}, {'plan', 'deploy', 'run', 'logs', 'runs', 'payloads'}),
     ],
     ids=['no-definition-file', 'definition-file'],
 )
@@ -183,6 +184,26 @@ class FakeStepFunctions:
             published = f'{self.arn}:{len(self.versions) + 1}'
             self.versions[published] = self.definition
         return {'stateMachineVersionArn': published}
+
+    def list_executions(self, stateMachineArn, maxResults):
+        # Newest first, as Step Functions answers. A running execution has no stopDate.
+        started = dt.datetime(2026, 11, 28, 14, 20, tzinfo=dt.UTC)
+        executions = [
+            {
+                'executionArn': f'{self.arn}:run-2'.replace(':stateMachine:', ':execution:'),
+                'name': 'run-2',
+                'status': 'RUNNING',
+                'startDate': started,
+            },
+            {
+                'executionArn': f'{self.arn}:run-1'.replace(':stateMachine:', ':execution:'),
+                'name': 'run-1',
+                'status': 'SUCCEEDED',
+                'startDate': started - dt.timedelta(hours=1),
+                'stopDate': started - dt.timedelta(minutes=50),
+            },
+        ]
+        return {'executions': executions[:maxResults]}
 
     def describe_state_machine_alias(self, stateMachineAliasArn):
         if stateMachineAliasArn not in self.aliases:

@@ -1,0 +1,71 @@
+from typing import Annotated
+
+import typer
+
+from dectl import external_command
+from dectl.output import Refusal
+from dectl.output import emit_json
+from dectl.output import info
+from dectl.payloads import named_payloads
+from dectl.payloads import payload_name_fault
+from dectl.payloads import payloads_dir
+
+
+def make_payloads_app(pipeline_name: str, kind: str, alias: str) -> typer.Typer:
+    """`dectl PIPELINE KIND ALIAS payloads`: the named payloads `run --payload NAME` sends.
+
+    Bare, it lists them, as `payloads list` does."""
+    command = f'dectl {pipeline_name} {kind} {alias}'
+    payloads_app = typer.Typer(
+        invoke_without_command=True,
+        help=f'The named payloads {alias} runs with. Bare, it lists them.',
+    )
+
+    def directory():
+        return payloads_dir(pipeline_name, kind, alias)
+
+    def print_list(as_json: bool) -> None:
+        found = named_payloads(directory())
+        if as_json:
+            emit_json([{'name': payload.name, 'path': str(payload.path)} for payload in found])
+            return
+        if not found:
+            info(f'no named payloads for {alias} in {directory()} — "{command} payloads edit NAME" writes one')
+            return
+        for payload in found:
+            info(f'{payload.name}  {payload.path}')
+
+    @payloads_app.callback()
+    def bare(ctx: typer.Context) -> None:
+        if ctx.invoked_subcommand is None:
+            print_list(as_json=False)
+
+    @payloads_app.command(
+        'list',
+        epilog=f'Examples:\n\n{command} payloads list\n\n{command} payloads list --json',
+    )
+    def list_payloads(
+        as_json: Annotated[bool, typer.Option('--json', help='Emit machine-readable JSON to stdout.')] = False,
+    ) -> None:
+        """List each named payload with the file holding it."""
+        print_list(as_json)
+
+    @payloads_app.command(
+        'edit',
+        epilog=f'Example:\n\n{command} payloads edit nightly-backfill — then {command} run --payload nightly-backfill',
+    )
+    def edit(name: Annotated[str, typer.Argument(help='The payload to open, written as {} first where it is new.')]) -> None:
+        """Open one named payload in your editor ($VISUAL, then $EDITOR), creating it as {} where it is missing.
+
+        It is plain JSON, sent as written to every environment, so nothing in it is substituted."""
+        if fault := payload_name_fault(name):
+            raise Refusal(fault)
+        editor = external_command.editor_argv()
+        path = directory() / f'{name}.json'
+        if not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('{}\n')
+            info(f'created {path}')
+        external_command.run([*editor, str(path)], capture=False)
+
+    return payloads_app
