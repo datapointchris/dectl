@@ -22,6 +22,10 @@ jobs:
   validate:
     uses: ./.github/workflows/validate.yml
 
+  # python-semantic-release reads every commit on main, and the version the
+  # shared workflow pins has no path or scope filter. So a feat or fix under
+  # tui/ cuts a dectl release too, whose wheel holds the Python code of the
+  # one before it.
   release:
     needs: validate
     uses: datapointchris/reusable-workflows/.github/workflows/python-semantic-release.yml@v1
@@ -54,8 +58,8 @@ jobs:
   # release carries dectl-tui_<version>_<os>_<arch>.tar.gz for each platform,
   # with the binary at the archive's root, and checksums.txt.
   #
-  # The release is not marked latest, because dectl's self-update reads
-  # /releases/latest and would otherwise find the board's release.
+  # The release is not marked latest. dectl's self-update takes the repo's
+  # latest release as dectl's own, so that mark stays on a dectl release.
   #
   # The tag is not pushed here. It lands with the release, so a failed build
   # leaves no tag, and the next run cuts the same version again.
@@ -168,7 +172,15 @@ jobs:
 
       - name: Build release notes
         run: |
-          git log --no-merges --pretty='- %s (%h)' "${PREVIOUS:+${PREVIOUS}..}HEAD" -- tui >"$RUNNER_TEMP/notes.md"
+          {
+            echo '## Changes'
+            echo
+            git log --no-merges --pretty='- %s (%h)' "${PREVIOUS:+${PREVIOUS}..}HEAD" -- tui
+            if [ -n "$PREVIOUS" ]; then
+              echo
+              echo "**Full changelog**: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/${PREVIOUS}...${TAG}"
+            fi
+          } >"$RUNNER_TEMP/notes.md"
           cat "$RUNNER_TEMP/notes.md"
 
       # The run for a newer push resolves from the same previous tag, so it
