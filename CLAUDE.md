@@ -66,8 +66,8 @@ names. `dectl PIPELINE list` prints the alias → AWS-name mapping.
   the `s3` app itself, beside the per-bucket alias sub-apps. `S3_SET_VERBS` in `config.py` names
   it, so a bucket alias of the same name is refused at load, as `JENKINS_READ_VERBS` refuses an
   action named `status` or `logs`. A test holds each set equal to its app's commands.
-- `lambda`/`sfn` `run` take payloads through `payloads.read_payload`: from `--payload-file F` or
-  from stdin as `-`, never from an inline string argument.
+- `lambda`/`sfn` `run` take payloads through `payloads.read_payload`: from `--payload-file F`,
+  from stdin as `-`, or a named payload as `--payload NAME`, never from an inline string argument.
 - `sfn` `plan` and `deploy` exist only for a machine naming a `definition_file`: config decides
   whether the verbs are there, as `durable` does for the lambda verbs. Both run one `prepare`, so
   `plan` refuses what `deploy` refuses. Rendering a definition lives in `src/dectl/asl.py`.
@@ -289,6 +289,43 @@ imports the modules that hold the doors, and most never open one, so a top-level
 `reference`, `config`, `--help` and each TAB completion pay for it. `botocore.exceptions` is the
 exception: it is a few milliseconds, and the root group catches its errors.
 
+## The board: `tui/`, a Go program over dectl's `--json` reads
+
+Bare `dectl` on a terminal, and `dectl tui`, replace the process with `dectl-tui` through
+`open_board` in `main.py`. The board is the Go module `github.com/datapointchris/dectl/tui`, built
+on gotermboard. It reads only through `dectl … --json` and acts only through dectl's verbs, so
+every AWS call stays in Python. `open_board` passes `--env` only for a source in
+`EXPLICIT_ENV_SOURCES`. Passing a config default as `--env` would make every child warn that the
+environment changed nothing. The board draws a failed read from that same stderr. The board's
+children get no `DECTL_ENV` for the same reason. Without the program on PATH, bare `dectl` prints
+the help, and on a terminal `BOARD_INSTALL_HINT`. `dectl tui` refuses with that hint.
+
+**`schemas/` is the contract between the two programs.** Each `--json` read that the board decodes
+has a draft-07 schema there, with `additionalProperties: false`. `tests/test_board_reads.py`
+runs each read against the module fakes and validates its output. It validates every recording
+under `tui/testdata/recorded/<schema>/` too, and the board's Go tests decode those same
+recordings. So when a `--json` read renames a key, a Python test fails, not only the board.
+`tui-snapshot.schema.json` describes the board's own `--json` output. The board's Go test
+validates that output as it prints. To make the board decode a new read, add its schema, a
+`READS` entry and a recording.
+
+- **`env --json` carries `default_environment`**, the file's own, beside the resolved
+  `environment`. The board draws the header red and asks before `P` and `a` when the two differ.
+  Until that read lands, an unknown default counts as away.
+- **`defaults.environments` is what `E` offers.** `Defaults` refuses a list without the default.
+- **Named payloads** live at `payloads/<pipeline>/<kind>/<alias>/<name>.json` beside
+  `config.yaml`, through `payloads.payloads_dir`. They are sent as written, with no `{env}`, as the
+  module docstring says. `make_payloads_app` in `commands/payloads.py` is mounted under each
+  `lambda` and `sfn` alias.
+- **The board's tests run the test binary as a fake dectl.** `TestMain` in
+  `tui/board/fake_dectl_test.go` answers as dectl when invoked through a `dectl` symlink on PATH,
+  from a scenario of recorded answers. `floortest.Check` holds the board to gotermboard's floor.
+- **The board releases on its own stream**: `tui/vX.Y.Z` tags, cut by `release/resolve-version`
+  from the conventional commits under `tui/`. Go resolves a nested module's versions from tags
+  carrying its directory as a prefix, so the tag is also what `go install …@latest` reads. The
+  release is published with `--latest=false`, because dectl's self-update reads
+  `/releases/latest`.
+
 ## Gotchas
 
 **Glue**
@@ -443,8 +480,8 @@ exception: it is a few milliseconds, and the root group catches its errors.
 
 ## Tests
 
-`uv run pytest`. Unit tests mock boto3, and command tests drive the real Typer apps through
-`typer.testing.CliRunner`. Live AWS tests are marked `integration` and run only with
+`uv run pytest`, and `go test ./...` in `tui/`. Unit tests mock boto3, and command tests drive
+the real Typer apps through `typer.testing.CliRunner`. Live AWS tests are marked `integration` and run only with
 `--run-integration`, because they create and delete real resources.
 
 **`tests/layered_pipelines_config/` is a config in the shape a real multi-pipeline one takes.** It
