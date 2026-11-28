@@ -48,7 +48,7 @@ func TestTheBoardDrawsAPipelinesResourcesFromRecordedJSON(t *testing.T) {
 		"process", "no run history",
 		"workflow", "order-1842", "SUCCEEDED",
 		"events", "4410381126658127109", "append",
-		"job", "#8", "SUCCESS",
+		"jenkins", "#8", "SUCCESS",
 		"raw", "s3://acme-dev-sales-raw", "s3://acme-dev-sales-curated",
 	)
 
@@ -67,15 +67,15 @@ func TestTheBoardDrawsAPipelinesResourcesFromRecordedJSON(t *testing.T) {
 			kinds = append(kinds, r.Kind)
 		}
 	}
-	if want := []string{"glue", "sfn", "lambda", "durable lambda", "iceberg", "jenkins", "s3"}; !slices.Equal(kinds, want) {
-		t.Errorf("the snapshot holds the kinds %v, not %v", kinds, want)
+	if want := []string{"glue", "lambda", "sfn", "s3", "iceberg", "jenkins"}; !slices.Equal(kinds, want) {
+		t.Errorf("the snapshot holds the kinds %v, not dectl's order %v", kinds, want)
 	}
 
 	press(s, "tab")
 	if err := s.ReadAll(context.Background(), TabPipelines); err != nil {
 		t.Fatal(err)
 	}
-	contains(t, drawn(s), "dectl · pipelines", "finance 1 1 2 1 1 2", "sales 1 1 2 1 1 2")
+	contains(t, drawn(s), "dectl · pipelines", "GLUE LAMBDA SFN S3 ICEBERG JENKINS", "finance 1 2 1 2 1 1", "sales 1 2 1 2 1 1")
 }
 
 func TestRunPicksANamedPayloadRefusesASecondAndQuitWaits(t *testing.T) {
@@ -139,11 +139,49 @@ func TestDeployAndAnActionAskOnlyOutsideTheDefaultEnvironment(t *testing.T) {
 		t.Error("P in prod handed the terminal over before asking")
 	}
 	contains(t, drawn(prod), "Deploy glue load to prod?", "y deploy", "n keep")
-	press(prod, "n")
-	contains(t, drawn(prod), "nothing was done")
+	if press(prod, "n") != nil || slices.ContainsFunc(f.calls(), func(call string) bool { return strings.Contains(call, "glue load deploy") }) {
+		t.Errorf("declining the deploy still ran one: %q", f.calls())
+	}
 	moveTo(t, prod, "jenkins")
 	press(prod, "a", "1")
 	contains(t, drawn(prod), "Run jenkins apply in prod?")
+}
+
+func TestADirectRunUnderDECTL_ENVReadsThatEnvironmentAsTheVariable(t *testing.T) {
+	// dectl reports which layer chose the environment, so the board hands DECTL_ENV on as itself.
+	f := newFake(t)
+	s := f.openWith(Options{Env: "prod", EnvFromVariable: true}, TabResources)
+
+	for _, call := range f.calls() {
+		if !strings.HasPrefix(call, "DECTL_ENV=prod ") || strings.Contains(call, "--env") {
+			t.Errorf("under DECTL_ENV=prod the board ran %q", call)
+		}
+	}
+	contains(t, drawn(s), "sales · prod")
+
+	press(s, "E", "1")
+	before := len(f.calls())
+	if err := s.ReadAll(context.Background(), TabResources); err != nil {
+		t.Fatal(err)
+	}
+	for _, call := range f.calls()[before:] {
+		if strings.Contains(call, "DECTL_ENV") || strings.Contains(call, "--env") {
+			t.Errorf("switched to the config's default, the board still ran %q", call)
+		}
+	}
+}
+
+func TestABoardChoosingAPipelineKeepsThePayloadAnotherBoardChose(t *testing.T) {
+	dir := t.TempDir()
+	first, second := readLastUsed(dir), readLastUsed(dir)
+
+	first.keep(func(u *lastUsed) { u.Payloads["prod/sales/lambda/process"] = "nightly-backfill" })
+	second.keep(func(u *lastUsed) { u.Pipeline = "finance" })
+
+	kept := readLastUsed(dir)
+	if kept.Pipeline != "finance" || kept.Payloads["prod/sales/lambda/process"] != "nightly-backfill" {
+		t.Errorf("the file kept %+v after two boards each chose one thing", kept)
+	}
 }
 
 func TestSwitchingTheEnvironmentRereadsEveryRowUnderIt(t *testing.T) {
@@ -204,12 +242,9 @@ func TestAShapeTheBoardCannotDecodeNamesBothVersions(t *testing.T) {
 	s := f.open("", TabResources)
 
 	contains(t, drawn(s),
-		"dectl and dectl-tui disagree on a document's shape",
 		"dectl sales glue load runs --limit 10 --json printed a shape unknown to this board",
 		"dectl --version: dectl 0.0.0-fake",
 		"dectl-tui --version: dectl-tui v0.0.0-test",
-		"update dectl: dectl update",
-		"update dectl-tui: go install github.com/datapointchris/dectl/tui/cmd/dectl-tui@latest",
 	)
 }
 

@@ -28,7 +28,6 @@ from dectl.config import PipelineScope
 from dectl.config import loaded_config
 from dectl.config import pipeline_file_stems
 from dectl.config import report_config_error
-from dectl.env import EXPLICIT_ENV_SOURCES
 from dectl.env import active_environment
 from dectl.env import set_active_environment
 from dectl.output import Refusal
@@ -178,17 +177,25 @@ def on_a_terminal() -> bool:
     return sys.stdin.isatty() and sys.stdout.isatty()
 
 
-def open_board(board: str, args: list[str]) -> NoReturn:
-    """Replace this process with the board, handing it the root's environment and --no-input.
+def own_program() -> str:
+    """This dectl's executable, so the board runs it rather than another dectl earlier on PATH."""
+    invoked = sys.argv[0]
+    return os.path.abspath(invoked) if os.sep in invoked else shutil.which(invoked) or invoked
 
-    A config default passes no --env, so the board's commands resolve it as this one did.
-    Passed as --env, a default would make every child warn that it changed nothing, on the stderr
-    the board draws a failed read from."""
-    explicit = ['--env', active_environment.name] if active_environment.source in EXPLICIT_ENV_SOURCES else []
+
+def open_board(board: str, args: list[str]) -> NoReturn:
+    """Replace this process with the board, handing it this dectl, the root's --env and --no-input.
+
+    Only a flag passes as --env. DECTL_ENV stays in the environment the board inherits, and the
+    board reads it as dectl does, so every row's source still says DECTL_ENV. A config default
+    passes nothing, so the board's commands resolve it as this one did. Passed as --env, a default
+    would make every child warn that it changed nothing. The board draws a failed read from that
+    same stderr."""
+    flag = ['--env', active_environment.name] if active_environment.source == '--env' else []
     no_input = ['--no-input'] if interactivity.no_input else []
     sys.stdout.flush()
     sys.stderr.flush()
-    os.execv(board, [board, *explicit, *no_input, *args])
+    os.execv(board, [board, '--dectl', own_program(), *flag, *no_input, *args])
 
 
 # Click's ParameterSource enum names -> how a user would refer to that source.

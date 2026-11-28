@@ -85,6 +85,7 @@
           "kind",
           "alias",
           "aws_name",
+          "identifier",
           "last_run",
           "state",
           "started",
@@ -95,27 +96,23 @@
         "properties": {
           "kind": {
             "type": "string",
-            "enum": [
-              "glue",
-              "sfn",
-              "lambda",
-              "durable lambda",
-              "iceberg",
-              "jenkins",
-              "s3"
-            ]
+            "description": "The resource's word in dectl list --json, such as glue or sfn."
           },
           "alias": {
             "type": "string",
-            "description": "The config key, or empty for the pipeline's one Jenkins job."
+            "description": "The config key, or empty for a kind held without aliases, such as jenkins."
           },
           "aws_name": {
             "type": "string",
-            "description": "The AWS name, the job path, or the bucket's s3:// URI."
+            "description": "The AWS name, or the Jenkins job path."
+          },
+          "identifier": {
+            "type": "string",
+            "description": "What y copies: its ARN where dectl knows one, a bucket's s3:// URI, or else its AWS name."
           },
           "last_run": {
             "type": "string",
-            "description": "The newest run's id, execution name, snapshot id, build or URI, as the row draws it."
+            "description": "The newest run's id, execution name, snapshot id or build, as the row draws it. Empty where nothing has run."
           },
           "state": {
             "type": "string"

@@ -54,27 +54,27 @@ func (b *Resources) Actions() []gotermboard.Action {
 		},
 		{
 			Keys: []string{"r"}, Label: "run it, picking a named payload where it has any", Footer: "r run",
-			Applies: on(func(r resource) bool { return r.runs }), Run: b.onResource(b.run),
+			Applies: on(func(r resource) bool { return r.has("run") }), Run: b.onResource(b.run),
 		},
 		{
 			Keys: []string{"e"}, Label: "edit a named payload, or write a new one", Footer: "e payload",
-			Applies: on(func(r resource) bool { return r.payloads }), Run: b.onResource(b.editPayload),
+			Applies: on(func(r resource) bool { return r.has("payloads") }), Run: b.onResource(b.editPayload),
 		},
 		{
-			Keys: []string{"d"}, Label: "show what deploy would change, or an Iceberg table's diff", Footer: "d plan",
-			Applies: on(func(r resource) bool { return r.plans || r.kind == dectlcli.KindLambda }), Run: b.onResource(b.plan),
+			Keys: []string{"d"}, Label: "show what deploy would change, or the diff where it has no plan", Footer: "d plan",
+			Applies: on(func(r resource) bool { return r.has("plan") || r.has("diff") }), Run: b.onResource(b.plan),
 		},
 		{
 			Keys: []string{"P"}, Label: "deploy it, asking first outside the config's default environment", Footer: "P deploy",
-			Applies: on(func(r resource) bool { return r.deploys }), Run: b.onResource(b.deploy),
+			Applies: on(func(r resource) bool { return r.has("deploy") }), Run: b.onResource(b.deploy),
 		},
 		{
 			Keys: []string{"l"}, Label: "follow its logs, or the logs of the run under the cursor", Footer: "l logs",
-			Applies: on(func(r resource) bool { return r.logs }), Run: b.onResource(b.logs),
+			Applies: on(func(r resource) bool { return r.has("logs") }), Run: b.onResource(b.logs),
 		},
 		{
-			Keys: []string{"a"}, Label: "run one of the Jenkins job's actions and follow its build", Footer: "a action",
-			Applies: on(func(r resource) bool { return len(r.actions) > 0 }), Run: b.onResource(b.action),
+			Keys: []string{"a"}, Label: "run one of the actions its config names, such as a Jenkins job's, and follow it", Footer: "a action",
+			Applies: on(func(r resource) bool { return len(r.Actions) > 0 }), Run: b.onResource(b.action),
 		},
 		{
 			Keys: []string{"w"}, Label: "follow the pipeline's monitor: its Lambdas and state machines as one stream", Footer: "w monitor",
@@ -110,12 +110,13 @@ func (b *Resources) onResource(act func(*gotermboard.Model, resource) tea.Cmd) f
 // enter opens the history of a resource that has one, and opens or folds anything else in place.
 func (b *Resources) enter(m *gotermboard.Model) tea.Cmd {
 	r, ok := b.resource(m.Cursor())
-	if b.drilled != "" || !ok || !r.history {
+	read, reads := r.history()
+	if b.drilled != "" || !ok || !reads {
 		return m.Toggle()
 	}
 	b.drilled = r.key()
-	if r.kind == dectlcli.KindIceberg {
-		b.history = b.historySource(r)
+	if read.drilled != nil {
+		b.history = b.historySource(r, read)
 	}
 	m.Rebuild()
 	if _, runs := b.historyRuns(r); len(runs) > 0 {
@@ -137,7 +138,7 @@ func (b *Resources) run(m *gotermboard.Model, r resource) tea.Cmd {
 		m.Say(pending.Refusal())
 		return nil
 	}
-	if !r.payloads {
+	if !r.has("payloads") {
 		return b.startRun(m, r, "")
 	}
 	return b.listPayloads(m, r, false)
@@ -147,7 +148,7 @@ func (b *Resources) listPayloads(m *gotermboard.Model, r resource, edit bool) te
 	runner, pipeline, ctx := b.s.runner(), b.pipeline, b.s.ctx
 	m.Say("reading " + r.name() + "'s named payloads")
 	return func() tea.Msg {
-		payloads, err := runner.Payloads(ctx, pipeline, r.kind, r.alias)
+		payloads, err := runner.Payloads(ctx, pipeline, r.Kind, r.Alias)
 		return payloadsListed{key: r.key(), pipeline: pipeline, edit: edit, payloads: payloads, err: err}
 	}
 }
@@ -177,8 +178,7 @@ func (b *Resources) pickPayload(m *gotermboard.Model, r resource, payloads []dec
 		Choices: choices,
 		Answer: func(key string) tea.Cmd {
 			name := byKey[key]
-			b.s.used.Payloads[used] = name
-			b.s.used.keep()
+			b.s.used.keep(func(u *lastUsed) { u.Payloads[used] = name })
 			return b.startRun(m, r, name)
 		},
 		Cancel: func() tea.Cmd { m.Say("nothing was run"); return nil },
@@ -186,12 +186,12 @@ func (b *Resources) pickPayload(m *gotermboard.Model, r resource, payloads []dec
 	return nil
 }
 
-// startRun queues r's run with payload, {} where it is empty. A durable Lambda starts with --async,
-// because its execution outlives any wait. The row refuses another run until a read after this
+// startRun queues r's run with payload, {} where it is empty. A run whose history says so starts
+// with --async, as a durable Lambda's does. The row refuses another run until a read after this
 // one lands.
 func (b *Resources) startRun(m *gotermboard.Model, r resource, payload string) tea.Cmd {
 	words := []string{"run"}
-	if r.durable {
+	if read, _ := r.history(); read.async {
 		words = append(words, "--async")
 	}
 	if payload != "" {
@@ -239,7 +239,7 @@ func (b *Resources) editPayload(m *gotermboard.Model, r resource) tea.Cmd {
 func (b *Resources) pickPayloadToEdit(m *gotermboard.Model, r resource, payloads []dectlcli.Payload) tea.Cmd {
 	edit := func(name string) tea.Cmd {
 		verb := r.verb(b.pipeline, "payloads", "edit", name)
-		return m.HandOver(b.s.runner().Command(context.Background(), verb...), func(m *gotermboard.Model, err error, stderr []byte) tea.Cmd {
+		return m.HandOver(b.s.runner().HandOverCommand(context.Background(), verb...), func(m *gotermboard.Model, err error, stderr []byte) tea.Cmd {
 			if err != nil {
 				m.Say("payloads edit " + name + " failed: " + gotermboard.LastLine(stderr, err))
 			}
@@ -276,20 +276,11 @@ func (b *Resources) pickPayloadToEdit(m *gotermboard.Model, r resource, payloads
 }
 
 func (b *Resources) plan(m *gotermboard.Model, r resource) tea.Cmd {
-	var words []string
-	switch {
-	case r.kind == dectlcli.KindLambda:
-		m.Say("no plan for a Lambda: deploy uploads its code and changes nothing else")
-		return nil
-	case r.kind == dectlcli.KindIceberg:
-		words = []string{"diff"}
-	case !r.plans:
-		m.Say(r.name() + " names no definition_file, so dectl has no plan for it")
-		return nil
-	default:
-		words = []string{"plan"}
+	word := "plan"
+	if !r.has(word) {
+		word = "diff"
 	}
-	runner, verb, ctx := b.s.runner(), r.verb(b.pipeline, words...), b.s.ctx
+	runner, verb, ctx := b.s.runner(), r.verb(b.pipeline, word), b.s.ctx
 	b.underWay = "reading " + runner.Line(verb...)
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(ctx, planDeadline)
@@ -329,15 +320,15 @@ func (b *Resources) deploy(m *gotermboard.Model, r resource) tea.Cmd {
 func (b *Resources) action(m *gotermboard.Model, r resource) tea.Cmd {
 	var choices []gotermboard.Choice
 	byKey := map[string]string{}
-	for i, action := range r.actions[:min(len(r.actions), len(payloadKeys))] {
+	for i, action := range r.Actions[:min(len(r.Actions), len(payloadKeys))] {
 		key := string(payloadKeys[i])
 		byKey[key] = action
 		choices = append(choices, gotermboard.Choice{Key: key, Label: action})
 	}
 	env, _, _ := b.s.activeEnvironment()
-	m.Ask(gotermboard.Question{Text: "Run which action of " + r.awsName + "?", Choices: choices, Answer: func(key string) tea.Cmd {
+	m.Ask(gotermboard.Question{Text: "Run which action of " + r.AWSName + "?", Choices: choices, Answer: func(key string) tea.Cmd {
 		action := byKey[key]
-		return b.askAway(m, "Run jenkins "+action+" in "+cmp.Or(env, "an environment not read yet")+"?", action, func() tea.Cmd {
+		return b.askAway(m, "Run "+r.name()+" "+action+" in "+cmp.Or(env, "an environment not read yet")+"?", action, func() tea.Cmd {
 			return b.handOver(m, r.verb(b.pipeline, action, "--follow"), r.key())
 		})
 	}})
@@ -355,7 +346,7 @@ func (b *Resources) logs(m *gotermboard.Model, r resource) tea.Cmd {
 			return nil
 		}
 		words = []string{"logs", x.handle}
-		if running(x.state) {
+		if !x.finished {
 			words = append(words, "--follow")
 		}
 	}
@@ -378,7 +369,7 @@ func (b *Resources) monitor(m *gotermboard.Model) tea.Cmd {
 // stays readable, then reads the row again.
 func (b *Resources) handOver(m *gotermboard.Model, verb []string, rowKey string) tea.Cmd {
 	runner, row := b.s.runner(), b.rows[rowKey]
-	return m.HandOver(heldOpen(context.Background(), runner.Command(context.Background(), verb...)), func(m *gotermboard.Model, err error, stderr []byte) tea.Cmd {
+	return m.HandOver(heldOpen(context.Background(), runner.HandOverCommand(context.Background(), verb...)), func(m *gotermboard.Model, err error, stderr []byte) tea.Cmd {
 		if row != nil {
 			row.Force()
 		}
@@ -444,7 +435,7 @@ func (b *Resources) copy(m *gotermboard.Model) tea.Cmd {
 	if !ok {
 		return nil
 	}
-	text := r.copied
+	text := r.Identifier
 	if x, onRun := b.shownRuns[m.Cursor()]; b.drilled != "" && onRun {
 		text = x.handle
 	}

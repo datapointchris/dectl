@@ -1,12 +1,14 @@
 package board
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/datapointchris/gotermboard"
@@ -18,115 +20,77 @@ import (
 // historyLimit is how many runs a row reads, which is also what its history shows.
 const historyLimit = 10
 
-// resource is one row of the resources tab: a resource that the pipeline configures, with the
-// verbs dectl has for it.
+// resource is one row of the resources tab: one entry of the pipeline's list --json resources,
+// which names it and lists the verbs dectl has for it. Each key applies where its verb is listed.
 type resource struct {
-	kind, alias string
-	durable     bool
-	awsName     string
-	// where is the script, source or definition that the config names for it.
-	where string
-	// copied is what y copies: its ARN, its s3:// URI, or its name where AWS gives it neither.
-	copied string
-	// The verbs dectl has for it. plans is d, deploys is P, runs is r, and payloads says r and e
-	// pick a named payload. history says enter opens its runs.
-	plans, deploys, runs, payloads, logs, history bool
-	actions                                       []string
+	dectlcli.Resource
 }
 
 func (r resource) key() string {
-	if r.alias == "" {
-		return r.kind
+	if r.Alias == "" {
+		return r.Kind
 	}
-	return r.kind + "/" + r.alias
+	return r.Kind + "/" + r.Alias
 }
 
 // name is the row's handle in a sentence and the name of its read.
 func (r resource) name() string {
-	if r.alias == "" {
-		return r.kind
+	if r.Alias == "" {
+		return r.Kind
 	}
-	return r.kind + " " + r.alias
+	return r.Kind + " " + r.Alias
 }
 
-// label is the kind as the snapshot names it, where a durable Lambda is a kind of its own.
-func (r resource) label() string {
-	if r.durable {
-		return "durable lambda"
-	}
-	return r.kind
-}
+func (r resource) has(verb string) bool { return slices.Contains(r.Verbs, verb) }
 
 // verb is dectl's words for words on this resource: PIPELINE RESOURCE ALIAS VERB.
 func (r resource) verb(pipeline string, words ...string) []string {
-	verb := []string{pipeline, r.kind}
-	if r.alias != "" {
-		verb = append(verb, r.alias)
+	verb := []string{pipeline, r.Kind}
+	if r.Alias != "" {
+		verb = append(verb, r.Alias)
 	}
 	return append(verb, words...)
 }
 
-// readsRuns says the row reads its runs from dectl. An ordinary Lambda has no runs verb, and a
-// bucket shows only its URI.
-func (r resource) readsRuns() bool {
-	return r.kind != dectlcli.KindS3 && (r.kind != dectlcli.KindLambda || r.durable)
+// history is how r's runs are read, where the board decodes the document that prints them and r
+// has the verb that does.
+func (r resource) history() (historyRead, bool) {
+	if read, ok := historyReads[r.Kind]; ok && r.has(read.verb) {
+		return read, true
+	}
+	return historyRead{}, false
 }
 
-// kindOrder is the order the tab groups the kinds in.
-var kindOrder = []string{
-	dectlcli.KindGlue, dectlcli.KindSfn, dectlcli.KindLambda, dectlcli.KindIceberg, dectlcli.KindJenkins, dectlcli.KindS3,
+// historyRead is one kind's run history: the verb that prints it and how its document decodes.
+type historyRead struct {
+	verb string
+	// rows reads r's runs, newest first.
+	rows func(ctx context.Context, runner dectlcli.Runner, pipeline string, r resource) ([]run, error)
+	// drilled, where set, is what enter opens in place of rows, under columns.
+	drilled func(ctx context.Context, runner dectlcli.Runner, pipeline string, r resource) ([]run, error)
+	columns []gotermboard.Column
+	// async says run starts with --async, because the run outlives any wait.
+	async bool
 }
 
-// resourcesOf is every resource of p, grouped by kind in kindOrder, each kind's by alias.
-func resourcesOf(p dectlcli.Pipeline, env dectlcli.Environment) []resource {
-	arn := func(service, kind, name string) string {
-		if env.Region == "" || env.AccountID == "" {
-			return name
-		}
-		return "arn:aws:" + service + ":" + env.Region + ":" + env.AccountID + ":" + kind + ":" + name
-	}
-	var out []resource
-	for _, alias := range slices.Sorted(maps.Keys(p.Glue)) {
-		job := p.Glue[alias]
-		where := ""
-		if len(job.ScriptURIs) > 0 {
-			where = job.ScriptURIs[0]
-		}
-		out = append(out, resource{
-			kind: dectlcli.KindGlue, alias: alias, awsName: job.Name, where: where, copied: job.Name,
-			plans: true, deploys: true, runs: true, logs: true, history: true,
-		})
-	}
-	for _, alias := range slices.Sorted(maps.Keys(p.Sfn)) {
-		machine := p.Sfn[alias]
-		defined := machine.DefinitionFile != ""
-		out = append(out, resource{
-			kind: dectlcli.KindSfn, alias: alias, awsName: machine.Name, where: machine.DefinitionFile,
-			copied: arn("states", "stateMachine", machine.Name),
-			plans:  defined, deploys: defined, runs: true, payloads: true, logs: true, history: true,
-		})
-	}
-	for _, alias := range slices.Sorted(maps.Keys(p.Lambda)) {
-		fn := p.Lambda[alias]
-		out = append(out, resource{
-			kind: dectlcli.KindLambda, alias: alias, durable: fn.Durable, awsName: fn.Name, where: fn.SourceDir,
-			copied:  arn("lambda", "function", fn.Name),
-			deploys: true, runs: true, payloads: true, logs: true, history: fn.Durable,
-		})
-	}
-	for _, alias := range slices.Sorted(maps.Keys(p.Iceberg)) {
-		table := p.Iceberg[alias]
-		name := table.Database + "." + table.Table
-		out = append(out, resource{kind: dectlcli.KindIceberg, alias: alias, awsName: name, copied: name, plans: true, history: true})
-	}
-	if p.Jenkins != nil {
-		out = append(out, resource{
-			kind: dectlcli.KindJenkins, awsName: p.Jenkins.JobPath, copied: p.Jenkins.JobPath, logs: true, actions: p.Jenkins.Actions,
-		})
-	}
-	for _, alias := range slices.Sorted(maps.Keys(p.S3)) {
-		uri := "s3://" + p.S3[alias].Bucket
-		out = append(out, resource{kind: dectlcli.KindS3, alias: alias, awsName: uri, copied: uri})
+// historyReads is each kind's run history, by its resource word. A kind with none still gets
+// its row and every key its verbs allow.
+var historyReads = map[string]historyRead{
+	dectlcli.KindGlue:   {verb: "runs", rows: readGlueRuns},
+	dectlcli.KindSfn:    {verb: "runs", rows: readSfnRuns},
+	dectlcli.KindLambda: {verb: "executions", rows: readDurableExecutions, async: true},
+	dectlcli.KindIceberg: {
+		verb: "snapshots", rows: readNewestSnapshot, drilled: readIcebergHistory,
+		columns: []gotermboard.Column{{Title: "SNAPSHOT"}, {Title: "OPERATION"}, {Title: "COMMITTED"}, {Title: "ENDED"}, {Title: "LINEAGE"}},
+	},
+	dectlcli.KindJenkins: {verb: "status", rows: readLastBuild},
+}
+
+// resourcesOf is every resource of p, in the order dectl lists them.
+func resourcesOf(p dectlcli.Pipeline) []resource {
+	out := make([]resource, 0, len(p.Resources))
+	for _, entry := range p.Resources {
+		out = append(out, resource{entry})
 	}
 	return out
 }
@@ -137,58 +101,61 @@ type run struct {
 	// id is what the row draws, and handle is what logs takes for it.
 	id, handle, state, note string
 	started, ended          time.Time
+	// finished and outcome are dectl's, which decides them from its service's states.
+	finished bool
+	outcome  string
 }
 
-// readRuns reads r's runs, newest first: its last historyLimit, or an Iceberg table's newest
-// snapshot, or a Jenkins job's last build.
-func readRuns(ctx context.Context, runner dectlcli.Runner, pipeline string, r resource) ([]run, error) {
-	var runs []run
-	switch {
-	case r.kind == dectlcli.KindGlue:
-		got, err := runner.GlueRuns(ctx, pipeline, r.alias, historyLimit)
-		for _, g := range got {
-			runs = append(runs, run{id: g.ID, handle: g.ID, state: g.State, started: g.Started.Time, ended: g.Completed.Time})
-		}
-		return runs, err
-	case r.kind == dectlcli.KindSfn:
-		got, err := runner.SfnRuns(ctx, pipeline, r.alias, historyLimit)
-		for _, e := range got {
-			runs = append(runs, run{id: e.Name, handle: e.ARN, state: e.Status, started: e.Started.Time, ended: e.Stopped.Time})
-		}
-		return runs, err
-	case r.kind == dectlcli.KindLambda && r.durable:
-		got, err := runner.DurableExecutions(ctx, pipeline, r.alias, historyLimit)
-		for _, e := range got {
-			runs = append(runs, run{
-				id: e.Name, handle: e.Name, state: e.Status, note: "version " + e.Version, started: e.Started.Time, ended: e.Ended.Time,
-			})
-		}
-		return runs, err
-	case r.kind == dectlcli.KindIceberg:
-		got, err := runner.IcebergSnapshots(ctx, pipeline, r.alias, 1)
-		for _, s := range got {
-			id := strconv.FormatInt(s.SnapshotID, 10)
-			note := fmt.Sprintf("+%d records, %d in all", s.AddedRecords, s.TotalRecords)
-			runs = append(runs, run{id: id, handle: id, state: s.Operation, note: note, started: s.Timestamp.Time})
-		}
-		return runs, err
-	case r.kind == dectlcli.KindJenkins:
-		build, err := runner.JenkinsStatus(ctx, pipeline)
-		if err != nil {
-			return nil, err
-		}
-		state := build.Result
-		if build.Building {
-			state = "BUILDING"
-		}
-		return []run{{id: build.Build, handle: string(build.Number), state: state}}, nil
+func readGlueRuns(ctx context.Context, runner dectlcli.Runner, pipeline string, r resource) ([]run, error) {
+	got, err := runner.GlueRuns(ctx, pipeline, r.Alias, historyLimit)
+	runs := make([]run, 0, len(got))
+	for _, g := range got {
+		runs = append(runs, run{
+			id: g.ID, handle: g.ID, state: g.State, started: g.Started.Time, ended: g.Completed.Time, finished: g.Finished, outcome: g.Outcome,
+		})
 	}
-	return nil, nil
+	return runs, err
+}
+
+func readSfnRuns(ctx context.Context, runner dectlcli.Runner, pipeline string, r resource) ([]run, error) {
+	got, err := runner.SfnRuns(ctx, pipeline, r.Alias, historyLimit)
+	runs := make([]run, 0, len(got))
+	for _, e := range got {
+		runs = append(runs, run{
+			id: e.Name, handle: e.ARN, state: e.Status, started: e.Started.Time, ended: e.Stopped.Time, finished: e.Finished, outcome: e.Outcome,
+		})
+	}
+	return runs, err
+}
+
+func readDurableExecutions(ctx context.Context, runner dectlcli.Runner, pipeline string, r resource) ([]run, error) {
+	got, err := runner.DurableExecutions(ctx, pipeline, r.Alias, historyLimit)
+	runs := make([]run, 0, len(got))
+	for _, e := range got {
+		runs = append(runs, run{
+			id: e.Name, handle: e.Name, state: e.Status, note: "version " + e.Version, started: e.Started.Time, ended: e.Ended.Time,
+			finished: e.Finished, outcome: e.Outcome,
+		})
+	}
+	return runs, err
+}
+
+// readNewestSnapshot is an Iceberg table's newest snapshot. A commit has no outcome, so it reads
+// as finished with none.
+func readNewestSnapshot(ctx context.Context, runner dectlcli.Runner, pipeline string, r resource) ([]run, error) {
+	got, err := runner.IcebergSnapshots(ctx, pipeline, r.Alias, 1)
+	runs := make([]run, 0, len(got))
+	for _, s := range got {
+		id := strconv.FormatInt(s.SnapshotID, 10)
+		note := fmt.Sprintf("+%d records, %d in all", s.AddedRecords, s.TotalRecords)
+		runs = append(runs, run{id: id, handle: id, state: s.Operation, note: note, started: s.Timestamp.Time, finished: true})
+	}
+	return runs, err
 }
 
 // readIcebergHistory is an Iceberg table's snapshot log, newest first.
 func readIcebergHistory(ctx context.Context, runner dectlcli.Runner, pipeline string, r resource) ([]run, error) {
-	got, err := runner.IcebergHistory(ctx, pipeline, r.alias)
+	got, err := runner.IcebergHistory(ctx, pipeline, r.Alias)
 	runs := make([]run, 0, len(got))
 	for _, entry := range slices.Backward(got) {
 		id := strconv.FormatInt(entry.SnapshotID, 10)
@@ -196,9 +163,17 @@ func readIcebergHistory(ctx context.Context, runner dectlcli.Runner, pipeline st
 		if !entry.IsCurrentAncestor {
 			note = "rolled back"
 		}
-		runs = append(runs, run{id: id, handle: id, state: entry.Operation, note: note, started: entry.Timestamp.Time})
+		runs = append(runs, run{id: id, handle: id, state: entry.Operation, note: note, started: entry.Timestamp.Time, finished: true})
 	}
 	return runs, err
+}
+
+func readLastBuild(ctx context.Context, runner dectlcli.Runner, pipeline string, _ resource) ([]run, error) {
+	build, err := runner.JenkinsStatus(ctx, pipeline)
+	if err != nil {
+		return nil, err
+	}
+	return []run{{id: build.Build, handle: string(build.Number), state: build.Result, finished: build.Finished, outcome: build.Outcome}}, nil
 }
 
 // Resources is the resources tab: one pipeline's resources, grouped by kind, each row with its
@@ -236,8 +211,7 @@ func newResources(s *session) *Resources {
 // open shows pipeline, reading every row of it afresh.
 func (b *Resources) open(pipeline string) {
 	b.pipeline = pipeline
-	b.s.used.Pipeline = pipeline
-	b.s.used.keep()
+	b.s.used.keep(func(u *lastUsed) { u.Pipeline = pipeline })
 	b.reset()
 }
 
@@ -257,20 +231,20 @@ func (b *Resources) reset() {
 	})
 }
 
-func (b *Resources) rowSource(r resource) *gotermboard.Source[[]run] {
+func (b *Resources) rowSource(r resource, read historyRead) *gotermboard.Source[[]run] {
 	runner, pipeline, name := b.s.runner(), b.pipeline, r.name()
 	return gotermboard.NewSource(name, rowsEvery, func(ctx context.Context) ([]run, string, error) {
 		var runs []run
-		err := b.s.reading(name, func() (err error) { runs, err = readRuns(ctx, runner, pipeline, r); return err })
+		err := b.s.reading(name, func() (err error) { runs, err = read.rows(ctx, runner, pipeline, r); return err })
 		return runs, "", err
 	})
 }
 
-func (b *Resources) historySource(r resource) *gotermboard.Source[[]run] {
+func (b *Resources) historySource(r resource, read historyRead) *gotermboard.Source[[]run] {
 	runner, pipeline, name := b.s.runner(), b.pipeline, r.name()+" history"
 	return gotermboard.NewSource(name, rowsEvery, func(ctx context.Context) ([]run, string, error) {
 		var runs []run
-		err := b.s.reading(name, func() (err error) { runs, err = readIcebergHistory(ctx, runner, pipeline, r); return err })
+		err := b.s.reading(name, func() (err error) { runs, err = read.drilled(ctx, runner, pipeline, r); return err })
 		return runs, "", err
 	})
 }
@@ -289,12 +263,13 @@ func (b *Resources) sync() {
 	}
 	wanted := map[string]bool{}
 	for _, r := range b.resources() {
-		if !r.readsRuns() {
+		read, ok := r.history()
+		if !ok {
 			continue
 		}
 		wanted[r.key()] = true
 		if b.rows[r.key()] == nil {
-			b.rows[r.key()] = b.rowSource(r)
+			b.rows[r.key()] = b.rowSource(r, read)
 		}
 	}
 	maps.DeleteFunc(b.rows, func(key string, _ *gotermboard.Source[[]run]) bool { return !wanted[key] })
@@ -305,7 +280,7 @@ func (b *Resources) resources() []resource {
 	if b.config == nil {
 		return nil
 	}
-	return resourcesOf(b.config.Value(), b.s.environment.Value())
+	return resourcesOf(b.config.Value())
 }
 
 func (b *Resources) resource(key string) (resource, bool) {
@@ -352,26 +327,21 @@ func (b *Resources) UnderWay() string { return b.underWay }
 
 func (b *Resources) anyRunning() bool {
 	for _, row := range b.rows {
-		if runs := row.Value(); len(runs) > 0 && running(runs[0].state) {
+		if runs := row.Value(); len(runs) > 0 && !runs[0].finished {
 			return true
 		}
 	}
 	return false
 }
 
-// running says a run's state is still under way.
-func running(state string) bool {
-	return slices.Contains([]string{"STARTING", "RUNNING", "STOPPING", "WAITING", "PENDING", "BUILDING"}, state)
-}
-
-// stateCode colors a state: green once it worked, red once it failed, yellow while it runs.
-func stateCode(state string) string {
+// stateCode colors a run's state: yellow while it runs, then green or red by its outcome.
+func stateCode(x run) string {
 	switch {
-	case running(state):
+	case !x.finished:
 		return gotermboard.Yellow
-	case slices.Contains([]string{"SUCCEEDED", "SUCCESS"}, state):
+	case x.outcome == dectlcli.OutcomeSucceeded:
 		return gotermboard.Green
-	case slices.Contains([]string{"FAILED", "FAILURE", "ERROR", "TIMEOUT", "TIMED_OUT", "ABORTED", "STOPPED", "UNSTABLE"}, state):
+	case x.outcome == dectlcli.OutcomeFailed:
 		return gotermboard.Red
 	}
 	return ""
@@ -453,22 +423,22 @@ func (b *Resources) Frame(now time.Time, _ string) gotermboard.Frame {
 		return frame
 	}
 	groups := map[string]*gotermboard.Group{}
+	var kinds []string
 	for _, r := range b.resources() {
-		group, ok := groups[r.kind]
+		group, ok := groups[r.Kind]
 		if !ok {
-			group = &gotermboard.Group{Key: "kind/" + r.kind, Title: gotermboard.Line{gotermboard.C(r.kind, gotermboard.Bold)}, Counted: true}
-			groups[r.kind] = group
+			group = &gotermboard.Group{Key: "kind/" + r.Kind, Title: gotermboard.Line{gotermboard.C(r.Kind, gotermboard.Bold)}, Counted: true}
+			groups[r.Kind] = group
+			kinds = append(kinds, r.Kind)
 		}
 		group.Rows = append(group.Rows, b.resourceRow(r, now))
 		group.Count++
-		if frame.StartAt == "" && r.history {
+		if _, reads := r.history(); frame.StartAt == "" && reads {
 			frame.StartAt = r.key()
 		}
 	}
-	for _, kind := range kindOrder {
-		if group, ok := groups[kind]; ok {
-			frame.Groups = append(frame.Groups, *group)
-		}
+	for _, kind := range kinds {
+		frame.Groups = append(frame.Groups, *groups[kind])
 	}
 	return frame
 }
@@ -499,23 +469,18 @@ func (b *Resources) waiting() (gotermboard.Group, bool) {
 }
 
 func (b *Resources) resourceRow(r resource, now time.Time) gotermboard.Row {
-	alias := r.alias
-	if alias == "" {
-		alias = "job"
-	}
-	row := gotermboard.Row{Key: r.key(), Cells: []gotermboard.Cell{gotermboard.C(alias, ""), gotermboard.C(r.kind, "")}}
-	names := r.awsName
-	if r.where != "" {
-		names += " · " + r.where
-	}
-	if r.kind != dectlcli.KindS3 {
-		row.Detail = []gotermboard.Cell{gotermboard.C(names, "")}
-	}
+	row := gotermboard.Row{Key: r.key(), Cells: []gotermboard.Cell{gotermboard.C(cmp.Or(r.Alias, r.Kind), ""), gotermboard.C(r.Kind, "")}}
 	source := b.rows[r.key()]
-	switch {
-	case r.kind == dectlcli.KindS3:
-		return withCells(row, gotermboard.C(r.awsName, ""))
-	case source == nil:
+	if source == nil && !r.has("run") {
+		// Nothing runs it, so the row draws what names it, such as a bucket's URI.
+		return withCells(row, gotermboard.C(r.Identifier, ""))
+	}
+	names := r.AWSName
+	if len(r.Code) > 0 {
+		names += " · " + strings.Join(r.Code, ", ")
+	}
+	row.Detail = []gotermboard.Cell{gotermboard.C(names, "")}
+	if source == nil {
 		return withCells(row, gotermboard.C("no run history", ""))
 	}
 	status, runs := source.Status(), source.Value()
@@ -529,7 +494,7 @@ func (b *Resources) resourceRow(r resource, now time.Time) gotermboard.Row {
 	default:
 		newest := runs[0]
 		row = withCells(row,
-			gotermboard.C(newest.id, ""), gotermboard.C(newest.state, stateCode(newest.state)),
+			gotermboard.C(newest.id, ""), gotermboard.C(newest.state, stateCode(newest)),
 			gotermboard.C(clock(newest.started, now), ""), gotermboard.C(clock(newest.ended, now), ""))
 	}
 	if status.Fault != "" {
@@ -549,7 +514,7 @@ func withCells(row gotermboard.Row, cells ...gotermboard.Cell) gotermboard.Row {
 // historyRuns is the drilled resource's runs and the read they came from.
 func (b *Resources) historyRuns(r resource) (*gotermboard.Source[[]run], []run) {
 	source := b.rows[r.key()]
-	if r.kind == dectlcli.KindIceberg {
+	if read, _ := r.history(); read.drilled != nil {
 		source = b.history
 	}
 	if source == nil {
@@ -562,8 +527,8 @@ func (b *Resources) historyRuns(r resource) (*gotermboard.Source[[]run], []run) 
 func (b *Resources) historyFrame(strip []gotermboard.Line, r resource, now time.Time) gotermboard.Frame {
 	strip = append(strip, gotermboard.Line{gotermboard.C("history of "+r.name()+" · esc returns to "+b.pipeline+"'s resources", "")})
 	columns := []gotermboard.Column{{Title: "RUN"}, {Title: "STATE"}, {Title: "STARTED"}, {Title: "ENDED"}, {Title: "NOTE"}}
-	if r.kind == dectlcli.KindIceberg {
-		columns = []gotermboard.Column{{Title: "SNAPSHOT"}, {Title: "OPERATION"}, {Title: "COMMITTED"}, {Title: "ENDED"}, {Title: "LINEAGE"}}
+	if read, _ := r.history(); read.columns != nil {
+		columns = read.columns
 	}
 	source, runs := b.historyRuns(r)
 	group := gotermboard.Group{Key: "history", Title: gotermboard.Line{gotermboard.C(r.name(), gotermboard.Bold)}, Count: len(runs), Counted: true}
@@ -572,7 +537,7 @@ func (b *Resources) historyFrame(strip []gotermboard.Line, r resource, now time.
 		key := "run/" + x.id
 		b.shownRuns[key] = x
 		group.Rows = append(group.Rows, gotermboard.Row{Key: key, Cells: []gotermboard.Cell{
-			gotermboard.C(x.id, ""), gotermboard.C(x.state, stateCode(x.state)),
+			gotermboard.C(x.id, ""), gotermboard.C(x.state, stateCode(x)),
 			gotermboard.C(clock(x.started, now), ""), gotermboard.C(clock(x.ended, now), ""), gotermboard.C(x.note, ""),
 		}})
 	}
@@ -652,10 +617,7 @@ func (b *Resources) Snapshot(time.Time) Snapshot {
 	snapshot := b.s.snapshot("resources")
 	snapshot.Pipeline = b.pipeline
 	for _, r := range b.resources() {
-		row := ResourceSnapshot{Kind: r.label(), Alias: r.alias, AWSName: r.awsName}
-		if r.kind == dectlcli.KindS3 {
-			row.LastRun = r.awsName
-		}
+		row := ResourceSnapshot{Kind: r.Kind, Alias: r.Alias, AWSName: r.AWSName, Identifier: r.Identifier}
 		if source := b.rows[r.key()]; source != nil {
 			status := source.Status()
 			row.Fault = status.Fault

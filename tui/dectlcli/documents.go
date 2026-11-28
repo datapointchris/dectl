@@ -7,12 +7,11 @@ import (
 	"time"
 )
 
-// The resource words of dectl's grammar, as PIPELINE RESOURCE ALIAS VERB spells them.
+// The resource words of dectl's grammar whose run history the board decodes.
 const (
 	KindGlue    = "glue"
 	KindLambda  = "lambda"
 	KindSfn     = "sfn"
-	KindS3      = "s3"
 	KindIceberg = "iceberg"
 	KindJenkins = "jenkins"
 )
@@ -29,53 +28,25 @@ type Environment struct {
 	AWSProfile         string   `json:"aws_profile"`
 }
 
-// Pipeline is one pipeline of list --json: each resource by its alias, under the AWS name the
-// environment resolves it to.
+// Pipeline is one pipeline of list --json. The board reads only its resources and its monitor.
 type Pipeline struct {
-	Pipeline string                  `json:"pipeline"`
-	Glue     map[string]GlueJob      `json:"glue"`
-	Lambda   map[string]Lambda       `json:"lambda"`
-	Sfn      map[string]StateMachine `json:"sfn"`
-	S3       map[string]Bucket       `json:"s3"`
-	Iceberg  map[string]IcebergTable `json:"iceberg"`
-	Jenkins  *JenkinsJob             `json:"jenkins"`
-	Monitor  Monitor                 `json:"monitor"`
+	Pipeline  string     `json:"pipeline"`
+	Resources []Resource `json:"resources"`
+	Monitor   Monitor    `json:"monitor"`
 }
 
-// Paths is each path field of a resource, resolved to the files it names.
-type Paths map[string][]string
-
-type GlueJob struct {
-	Name       string   `json:"name"`
-	ScriptURIs []string `json:"script_uris"`
-	Paths      Paths    `json:"paths"`
-}
-
-type Lambda struct {
-	Name      string `json:"name"`
-	Durable   bool   `json:"durable"`
-	SourceDir string `json:"source_dir"`
-	Paths     Paths  `json:"paths"`
-}
-
-type StateMachine struct {
-	Name string `json:"name"`
-	// DefinitionFile is empty where the machine names none, and then dectl has no plan or deploy for it.
-	DefinitionFile string `json:"definition_file"`
-	Paths          Paths  `json:"paths"`
-}
-
-type Bucket struct {
-	Bucket string `json:"bucket"`
-}
-
-type IcebergTable struct {
-	Database string `json:"database"`
-	Table    string `json:"table"`
-}
-
-type JenkinsJob struct {
-	JobPath string   `json:"job_path"`
+// Resource is one entry of a pipeline's resources: what names it, and the verbs dectl has for it.
+type Resource struct {
+	Kind string `json:"kind"`
+	// Alias is empty for a kind held without aliases, such as jenkins.
+	Alias   string `json:"alias"`
+	AWSName string `json:"aws_name"`
+	// Code is the scripts, source or definition it runs.
+	Code []string `json:"code"`
+	// Identifier is what y copies: its ARN, its s3:// URI, or its AWS name.
+	Identifier string   `json:"identifier"`
+	Verbs      []string `json:"verbs"`
+	// Actions are the commands the config names for it, such as a Jenkins job's.
 	Actions []string `json:"actions"`
 }
 
@@ -85,28 +56,40 @@ type Monitor struct {
 	StepFunctions []string `json:"step_functions"`
 }
 
+// Outcome is how a finished run ended, as dectl decides it from its service's states.
+const (
+	OutcomeSucceeded = "succeeded"
+	OutcomeFailed    = "failed"
+)
+
 type GlueRun struct {
 	ID        string `json:"id"`
 	State     string `json:"state"`
+	Finished  bool   `json:"finished"`
+	Outcome   string `json:"outcome"`
 	Started   Time   `json:"started"`
 	Completed Time   `json:"completed"`
 }
 
 type SfnRun struct {
-	Name    string `json:"name"`
-	Status  string `json:"status"`
-	Started Time   `json:"started"`
-	Stopped Time   `json:"stopped"`
-	ARN     string `json:"arn"`
+	Name     string `json:"name"`
+	Status   string `json:"status"`
+	Finished bool   `json:"finished"`
+	Outcome  string `json:"outcome"`
+	Started  Time   `json:"started"`
+	Stopped  Time   `json:"stopped"`
+	ARN      string `json:"arn"`
 }
 
 type DurableExecution struct {
-	Name    string `json:"name"`
-	Status  string `json:"status"`
-	Version string `json:"version"`
-	Started Time   `json:"started"`
-	Ended   Time   `json:"ended"`
-	ARN     string `json:"arn"`
+	Name     string `json:"name"`
+	Status   string `json:"status"`
+	Finished bool   `json:"finished"`
+	Outcome  string `json:"outcome"`
+	Version  string `json:"version"`
+	Started  Time   `json:"started"`
+	Ended    Time   `json:"ended"`
+	ARN      string `json:"arn"`
 }
 
 type IcebergSnapshot struct {
@@ -129,6 +112,8 @@ type JenkinsBuild struct {
 	Number   BuildNumber `json:"number"`
 	Building bool        `json:"building"`
 	Result   string      `json:"result"`
+	Finished bool        `json:"finished"`
+	Outcome  string      `json:"outcome"`
 }
 
 type Payload struct {

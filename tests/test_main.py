@@ -406,8 +406,11 @@ class RefusingSession:
         return RefusingClient()
 
 
-def place_board(monkeypatch, tmp_path, *, installed: bool, terminal: bool) -> list[list[str]]:
-    """A dectl-tui on PATH when installed, and the argv each exec into it would have run."""
+THIS_DECTL = '/opt/dectl/bin/dectl'
+
+
+def place_board(monkeypatch, tmp_path, *, installed: bool, terminal: bool) -> list[tuple[list[str], str | None]]:
+    """A dectl-tui on PATH when installed, and the argv and DECTL_ENV each exec into it would have run."""
     bin_dir = tmp_path / 'bin'
     bin_dir.mkdir()
     if installed:
@@ -419,10 +422,11 @@ def place_board(monkeypatch, tmp_path, *, installed: bool, terminal: bool) -> li
     monkeypatch.setattr('dectl.config.CONFIG_PATH', tmp_path / 'config.yaml')
     monkeypatch.setattr('dectl.main.on_a_terminal', lambda: terminal)
     monkeypatch.setattr('pyselfupdate.notify', lambda _config: None)
-    execs: list[list[str]] = []
+    monkeypatch.setattr('dectl.main.own_program', lambda: THIS_DECTL)
+    execs: list[tuple[list[str], str | None]] = []
 
     def execv(path: str, argv: list[str]) -> None:
-        execs.append(argv[1:])
+        execs.append((argv[1:], os.environ.get('DECTL_ENV')))
         raise SystemExit(0)
 
     monkeypatch.setattr('dectl.main.os.execv', execv)
@@ -430,23 +434,24 @@ def place_board(monkeypatch, tmp_path, *, installed: bool, terminal: bool) -> li
 
 
 @pytest.mark.parametrize(
-    ('argv', 'environ', 'handed'),
+    ('argv', 'environ', 'handed', 'inherited'),
     [
-        ([], {}, []),
-        (['--env', 'prod'], {}, ['--env', 'prod']),
-        ([], {'DECTL_ENV': 'prod'}, ['--env', 'prod']),
-        (['--no-input', 'tui', '--view', 'resources'], {}, ['--no-input', '--view', 'resources']),
+        ([], {}, [], None),
+        (['--env', 'prod'], {}, ['--env', 'prod'], None),
+        ([], {'DECTL_ENV': 'prod'}, [], 'prod'),
+        (['--no-input', 'tui', '--view', 'resources'], {}, ['--no-input', '--view', 'resources'], None),
     ],
     ids=['config-default', 'env-flag', 'DECTL_ENV', 'tui-no-input'],
 )
-def test_the_root_env_and_no_input_reach_the_board(monkeypatch, tmp_path, argv, environ, handed):
+def test_the_root_env_and_no_input_reach_the_board(monkeypatch, tmp_path, argv, environ, handed, inherited):
     # A config default passed as --env would make every child the board runs warn on its stderr.
+    # DECTL_ENV stays a variable, so the board's rows still name it as the environment's source.
     execs = place_board(monkeypatch, tmp_path, installed=True, terminal=True)
 
     result = runner.invoke(app, argv, env=environ)
 
     assert result.exit_code == 0, result.stderr
-    assert execs == [handed]
+    assert execs == [(['--dectl', THIS_DECTL, *handed], inherited)]
 
 
 @pytest.mark.parametrize(
@@ -462,6 +467,6 @@ def test_bare_dectl_opens_the_board_on_a_terminal_and_prints_help_and_a_hint_wit
     result = runner.invoke(app, [])
 
     assert result.exit_code == 0
-    assert execs == ([[]] if opens else [])
+    assert execs == ([(['--dectl', THIS_DECTL], None)] if opens else [])
     assert ('Usage:' in result.stdout) is not opens
     assert (dectl.main.BOARD_INSTALL_HINT in result.stderr) is hint

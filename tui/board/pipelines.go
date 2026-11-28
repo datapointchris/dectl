@@ -2,6 +2,7 @@ package board
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -28,38 +29,48 @@ func (b *Pipelines) Sources() []gotermboard.Refresher {
 
 func (b *Pipelines) Groupings() []string { return nil }
 
-var pipelineColumns = func() []gotermboard.Column {
-	columns := []gotermboard.Column{{Title: "PIPELINE"}}
-	for _, kind := range kindOrder {
-		columns = append(columns, gotermboard.Column{Title: strings.ToUpper(kind), Right: true})
+// kindsOf lists each kind among the pipelines' resources, in the order dectl first lists it.
+func kindsOf(pipelines []dectlcli.Pipeline) []string {
+	var kinds []string
+	for _, p := range pipelines {
+		for _, r := range p.Resources {
+			if !slices.Contains(kinds, r.Kind) {
+				kinds = append(kinds, r.Kind)
+			}
+		}
 	}
-	return columns
-}()
+	return kinds
+}
 
-// counts is how many resources of each kind p configures, a durable Lambda counted as a Lambda.
+// counts is how many resources of each kind p configures.
 func counts(p dectlcli.Pipeline) map[string]int {
 	held := map[string]int{}
-	for _, r := range resourcesOf(p, dectlcli.Environment{}) {
-		held[r.kind]++
+	for _, r := range p.Resources {
+		held[r.Kind]++
 	}
 	return held
 }
 
 func (b *Pipelines) Frame(now time.Time, _ string) gotermboard.Frame {
-	statuses := []gotermboard.Status{b.s.environment.Status(), b.s.pipelines.Status()}
+	pipelines, status := b.s.pipelines.Value(), b.s.pipelines.Status()
+	kinds := kindsOf(pipelines)
+	columns := []gotermboard.Column{{Title: "PIPELINE"}}
+	for _, kind := range kinds {
+		columns = append(columns, gotermboard.Column{Title: strings.ToUpper(kind), Right: true})
+	}
+	statuses := []gotermboard.Status{b.s.environment.Status(), status}
 	frame := gotermboard.Frame{
 		Strip:   []gotermboard.Line{b.s.header("pipelines", "", statuses, now)},
-		Columns: pipelineColumns,
+		Columns: columns,
 	}
 	if faults := b.s.shapeFaults(); len(faults) > 0 {
 		return shapeFrame(frame.Strip, faults, b.s.options.Version)
 	}
-	pipelines, status := b.s.pipelines.Value(), b.s.pipelines.Status()
 	group := gotermboard.Group{Key: "pipelines", Title: gotermboard.Line{gotermboard.C("pipelines", gotermboard.Bold)}, Count: len(pipelines), Counted: true}
 	for _, p := range pipelines {
 		held := counts(p)
 		cells := []gotermboard.Cell{gotermboard.C(p.Pipeline, "")}
-		for _, kind := range kindOrder {
+		for _, kind := range kinds {
 			cells = append(cells, gotermboard.C(strconv.Itoa(held[kind]), ""))
 		}
 		group.Rows = append(group.Rows, gotermboard.Row{Key: p.Pipeline, Cells: cells})

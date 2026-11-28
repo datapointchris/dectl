@@ -23,9 +23,11 @@ import (
 type Options struct {
 	// Dectl is the dectl program's path.
 	Dectl string
-	// Env is the root's --env, which dectl passes only where --env or DECTL_ENV chose it.
-	Env     string
-	NoInput bool
+	// Env names the environment for every command, and is empty for the config's default.
+	Env string
+	// EnvFromVariable says DECTL_ENV chose Env rather than --env.
+	EnvFromVariable bool
+	NoInput         bool
 	// Version is this program's version, which the shape fault names.
 	Version string
 	// StateDir is where the board keeps the pipeline and the payloads last used. Empty keeps nothing.
@@ -50,8 +52,10 @@ type session struct {
 	// env is what each read passes as --env, and empty where dectl resolves the config's default.
 	// chosen is the environment that the root's --env or a switch named.
 	env, chosen string
-	switched    bool
-	generation  int
+	// fromVariable says DECTL_ENV chose env, until a switch names another.
+	fromVariable bool
+	switched     bool
+	generation   int
 
 	environment *gotermboard.Source[dectlcli.Environment]
 	pipelines   *gotermboard.Source[[]dectlcli.Pipeline]
@@ -74,20 +78,21 @@ type shapeFault struct {
 
 func newSession(ctx context.Context, options Options) *session {
 	s := &session{
-		ctx:     ctx,
-		options: options,
-		env:     options.Env,
-		chosen:  options.Env,
-		slots:   make(chan struct{}, readsAtOnce),
-		used:    readLastUsed(options.StateDir),
-		shapes:  map[string]shapeFault{},
+		ctx:          ctx,
+		options:      options,
+		env:          options.Env,
+		chosen:       options.Env,
+		fromVariable: options.EnvFromVariable,
+		slots:        make(chan struct{}, readsAtOnce),
+		used:         readLastUsed(options.StateDir),
+		shapes:       map[string]shapeFault{},
 	}
 	s.newSources()
 	return s
 }
 
 func (s *session) runner() dectlcli.Runner {
-	return dectlcli.Runner{Program: s.options.Dectl, Env: s.env, NoInput: s.options.NoInput}
+	return dectlcli.Runner{Program: s.options.Dectl, Env: s.env, EnvFromVariable: s.fromVariable, NoInput: s.options.NoInput}
 }
 
 func (s *session) newSources() {
@@ -157,7 +162,7 @@ func (s *session) switchTo(env string) {
 	if env == s.defaultEnvironment() {
 		env = ""
 	}
-	s.env, s.switched = env, true
+	s.env, s.switched, s.fromVariable = env, true, false
 	s.generation++
 	s.mu.Lock()
 	s.shapes = map[string]shapeFault{}
@@ -230,15 +235,16 @@ type PipelineCounts struct {
 
 // ResourceSnapshot is one resource row. Its times are RFC 3339, and null where it has none.
 type ResourceSnapshot struct {
-	Kind    string        `json:"kind"`
-	Alias   string        `json:"alias"`
-	AWSName string        `json:"aws_name"`
-	LastRun string        `json:"last_run"`
-	State   string        `json:"state"`
-	Started dectlcli.Time `json:"started"`
-	Ended   dectlcli.Time `json:"ended"`
-	ReadAt  dectlcli.Time `json:"read_at"`
-	Fault   string        `json:"fault"`
+	Kind       string        `json:"kind"`
+	Alias      string        `json:"alias"`
+	AWSName    string        `json:"aws_name"`
+	Identifier string        `json:"identifier"`
+	LastRun    string        `json:"last_run"`
+	State      string        `json:"state"`
+	Started    dectlcli.Time `json:"started"`
+	Ended      dectlcli.Time `json:"ended"`
+	ReadAt     dectlcli.Time `json:"read_at"`
+	Fault      string        `json:"fault"`
 }
 
 func (s *session) snapshot(view string) Snapshot {
@@ -276,21 +282,39 @@ func readLastUsed(dir string) *lastUsed {
 	return used
 }
 
-// keep writes the file, and a board that cannot write it carries on without it.
-func (u *lastUsed) keep() {
+// keep makes change, and writes it into the file over what another board wrote since this one
+// read it. The write goes to a temporary file renamed over the old one, so a board that stops
+// mid-write leaves the old file whole. A board that cannot write it carries on without it.
+func (u *lastUsed) keep(change func(*lastUsed)) {
+	change(u)
 	if u.path == "" {
 		return
 	}
-	data, err := json.MarshalIndent(u, "", "  ")
+	dir := filepath.Dir(u.path)
+	latest := readLastUsed(dir)
+	change(latest)
+	*u = *latest
+	data, err := json.MarshalIndent(latest, "", "  ")
 	if err != nil {
 		return
 	}
-	if err := os.MkdirAll(filepath.Dir(u.path), 0o700); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return
 	}
-	_ = os.WriteFile(u.path, append(data, '\n'), 0o600)
+	written, err := os.CreateTemp(dir, lastUsedFile+".*")
+	if err != nil {
+		return
+	}
+	_, err = written.Write(append(data, '\n'))
+	if closeErr := written.Close(); err != nil || closeErr != nil {
+		_ = os.Remove(written.Name())
+		return
+	}
+	if err := os.Rename(written.Name(), u.path); err != nil {
+		_ = os.Remove(written.Name())
+	}
 }
 
 func payloadKey(env, pipeline string, r resource) string {
-	return env + "/" + pipeline + "/" + r.kind + "/" + r.alias
+	return env + "/" + pipeline + "/" + r.Kind + "/" + r.Alias
 }

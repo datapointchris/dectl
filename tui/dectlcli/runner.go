@@ -25,15 +25,19 @@ const ReadDeadline = 30 * time.Second
 type Runner struct {
 	// Program is dectl's path.
 	Program string
-	// Env is passed as --env where set. Empty passes none, so dectl resolves its config's default.
-	Env     string
-	NoInput bool
+	// Env names the environment for each command. Empty passes none, so dectl resolves its
+	// config's default.
+	Env string
+	// EnvFromVariable says DECTL_ENV chose Env. Each command then gets it as DECTL_ENV rather than
+	// --env, so dectl still reports the variable as the environment's source.
+	EnvFromVariable bool
+	NoInput         bool
 }
 
 // Argv is the arguments that run verb: the root options, then the verb's words.
 func (r Runner) Argv(verb ...string) []string {
 	var args []string
-	if r.Env != "" {
+	if r.Env != "" && !r.EnvFromVariable {
 		args = append(args, "--env", r.Env)
 	}
 	if r.NoInput {
@@ -42,17 +46,33 @@ func (r Runner) Argv(verb ...string) []string {
 	return append(args, verb...)
 }
 
-// Command is dectl running verb. DECTL_ENV is left out of its environment, because the board
-// names the environment itself: dectl handed it over as --env where the variable chose it.
+// Command is dectl running verb in the background, in a session of its own. With no controlling
+// terminal, a prompt such as an MFA code's fails at once rather than drawing over the board.
 func (r Runner) Command(ctx context.Context, verb ...string) *exec.Cmd {
+	cmd := r.HandOverCommand(ctx, verb...)
+	detach(cmd)
+	return cmd
+}
+
+// HandOverCommand is dectl running verb on the board's terminal, for a command the board hands
+// the terminal to. Its environment holds DECTL_ENV only where the variable chose Env. A switch of
+// environment drops it, so a variable the shell still holds cannot outrank the switch.
+func (r Runner) HandOverCommand(ctx context.Context, verb ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, r.Program, r.Argv(verb...)...)
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, "DECTL_ENV=") })
+	if r.EnvFromVariable && r.Env != "" {
+		cmd.Env = append(cmd.Env, "DECTL_ENV="+r.Env)
+	}
 	return cmd
 }
 
 // Line is verb as a person would type it, for a message naming the command.
 func (r Runner) Line(verb ...string) string {
-	return strings.Join(append([]string{"dectl"}, r.Argv(verb...)...), " ")
+	words := append([]string{"dectl"}, r.Argv(verb...)...)
+	if r.EnvFromVariable && r.Env != "" {
+		words = append([]string{"DECTL_ENV=" + r.Env}, words...)
+	}
+	return strings.Join(words, " ")
 }
 
 // ReadError is a read that dectl refused or that gave no answer in time. Said is the last line it
@@ -102,6 +122,7 @@ func (r Runner) Version(ctx context.Context) string {
 	ctx, cancel := context.WithTimeout(ctx, ReadDeadline)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, r.Program, "--version")
+	detach(cmd)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

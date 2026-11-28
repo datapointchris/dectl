@@ -50,7 +50,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprint(stderr, usage)
 		flags.PrintDefaults()
 	}
-	env := flags.String("env", "", "Run every dectl command under this environment, as dectl --env does")
+	dectlPath := flags.String("dectl", "", "Run this dectl program rather than the first dectl on PATH, as dectl itself passes")
+	env := flags.String("env", os.Getenv("DECTL_ENV"), "Run every dectl command under this environment, as dectl --env does. It defaults to DECTL_ENV, as dectl's does")
 	noInput := flags.Bool("no-input", false, "Pass --no-input to every dectl command")
 	view := flags.String("view", "", "Open on this tab: "+strings.Join(board.TabNames, ", "))
 	once := flags.Bool("once", false, "Print one frame of the tab at COLUMNS by LINES, then exit")
@@ -74,12 +75,20 @@ func run(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "dectl-tui:", err)
 		return 2
 	}
-	dectl, err := exec.LookPath("dectl")
-	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "dectl-tui reads every row through dectl, which is not on PATH")
-		return 1
+	dectl := *dectlPath
+	if dectl == "" {
+		found, err := exec.LookPath("dectl")
+		if err != nil {
+			_, _ = fmt.Fprintln(stderr, "dectl-tui reads every row through dectl, which is not on PATH")
+			return 1
+		}
+		dectl = found
 	}
-	options := board.Options{Dectl: dectl, Env: *env, NoInput: *noInput, Version: buildVersion(), StateDir: stateDir()}
+	envFlagged := false
+	flags.Visit(func(f *flag.Flag) { envFlagged = envFlagged || f.Name == "env" })
+	options := board.Options{
+		Dectl: dectl, Env: *env, EnvFromVariable: *env != "" && !envFlagged, NoInput: *noInput, Version: buildVersion(), StateDir: stateDir(),
+	}
 	ctx := context.Background()
 	pal := gotermstyle.PaletteFor(os.Stdout)
 	if *once || *asJSON {

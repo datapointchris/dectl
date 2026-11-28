@@ -42,17 +42,23 @@ type answer struct {
 }
 
 // fakeDectl answers the verb its arguments name from the scenario. An answer keyed "ENV: verb"
-// answers under --env ENV alone. Every call is logged as its whole argument list.
+// answers under --env ENV, or DECTL_ENV=ENV, alone. Every call is logged as its whole argument
+// list, after DECTL_ENV=ENV where the variable is set.
 func fakeDectl(args []string) int {
+	variable := os.Getenv("DECTL_ENV")
 	if calls, err := os.OpenFile(os.Getenv(callsEnv), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
-		_, _ = fmt.Fprintln(calls, strings.Join(args, " "))
+		logged := strings.Join(args, " ")
+		if variable != "" {
+			logged = "DECTL_ENV=" + variable + " " + logged
+		}
+		_, _ = fmt.Fprintln(calls, logged)
 		_ = calls.Close()
 	}
 	if len(args) == 1 && args[0] == "--version" {
 		fmt.Println("dectl 0.0.0-fake")
 		return 0
 	}
-	var env string
+	env := variable
 	var verb []string
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
@@ -171,11 +177,17 @@ func (f *fake) calls() []string {
 // read its Init would start.
 func (f *fake) open(env, view string) *Screen {
 	f.t.Helper()
+	return f.openWith(Options{Env: env}, view)
+}
+
+func (f *fake) openWith(options Options, view string) *Screen {
+	f.t.Helper()
 	state := f.t.TempDir()
 	if err := os.WriteFile(filepath.Join(state, lastUsedFile), []byte(`{"pipeline": "sales"}`), 0o600); err != nil {
 		f.t.Fatal(err)
 	}
-	screen, err := New(context.Background(), Options{Dectl: f.dectl, Env: env, Version: "v0.0.0-test", StateDir: state}, gotermstyle.NewPalette(false), view)
+	options.Dectl, options.Version, options.StateDir = f.dectl, "v0.0.0-test", state
+	screen, err := New(context.Background(), options, gotermstyle.NewPalette(false), view)
 	if err != nil {
 		f.t.Fatal(err)
 	}
