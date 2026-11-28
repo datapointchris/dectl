@@ -1,0 +1,53 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:dectl:lambda-executions:v1",
+  "title": "dectl PIPELINE lambda ALIAS executions --json",
+  "description": "A durable function's executions, newest first. An ordinary function has no such verb.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "name",
+      "status",
+      "version",
+      "started",
+      "ended",
+      "arn"
+    ],
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "status": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "version": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "started": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Python's str() of a timezone-aware datetime, such as 2026-11-28 09:12:00.123000+00:00. Null where the service gave none."
+      },
+      "ended": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Python's str() of a timezone-aware datetime, such as 2026-11-28 09:12:00.123000+00:00. Null where the service gave none."
+      },
+      "arn": {
+        "type": "string"
+      }
+    }
+  }
+}

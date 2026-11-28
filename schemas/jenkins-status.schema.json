@@ -1,0 +1,36 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:dectl:jenkins-status:v1",
+  "title": "dectl PIPELINE jenkins status --json",
+  "description": "One build of the pipeline's job, the most recent unless a number is given.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "build",
+    "number",
+    "building",
+    "result"
+  ],
+  "properties": {
+    "build": {
+      "type": "string"
+    },
+    "number": {
+      "type": [
+        "integer",
+        "string"
+      ],
+      "description": "The build's number, or ? where Jenkins gave none."
+    },
+    "building": {
+      "type": "boolean"
+    },
+    "result": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "SUCCESS, FAILURE, UNSTABLE, ABORTED, IN PROGRESS or UNKNOWN. The command exits 3 on any but SUCCESS while the build is not running."
+    }
+  }
+}

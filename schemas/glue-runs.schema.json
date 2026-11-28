@@ -1,0 +1,43 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:dectl:glue-runs:v1",
+  "title": "dectl PIPELINE glue ALIAS runs --json",
+  "description": "The job's recent runs, newest first.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "id",
+      "state",
+      "started",
+      "completed"
+    ],
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "state": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Glue's JobRunState, such as RUNNING, SUCCEEDED or FAILED."
+      },
+      "started": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Python's str() of a timezone-aware datetime, such as 2026-11-28 09:12:00.123000+00:00. Null where the service gave none."
+      },
+      "completed": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Python's str() of a timezone-aware datetime, such as 2026-11-28 09:12:00.123000+00:00. Null where the service gave none."
+      }
+    }
+  }
+}
