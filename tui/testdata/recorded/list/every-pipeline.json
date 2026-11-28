@@ -1,0 +1,462 @@
+[
+  {
+    "pipeline": "finance",
+    "resolve_paths_from": {
+      "path": "/srv/dectl-config",
+      "declared": false
+    },
+    "glue": {
+      "load": {
+        "name": "acme-dev-finance-load",
+        "script_bucket": "acme-dev-finance-scripts",
+        "script_prefix": "scripts",
+        "scripts": [
+          "load.py"
+        ],
+        "script_uris": [
+          "s3://acme-dev-finance-scripts/scripts/load.py"
+        ],
+        "managed": {
+          "max_capacity": 1.0
+        },
+        "paths": {
+          "scripts": [
+            "/srv/dectl-config/load.py"
+          ]
+        }
+      }
+    },
+    "lambda": {
+      "process": {
+        "name": "acme-dev-finance-process-invoices",
+        "durable": false,
+        "source_dir": "lambdas/process",
+        "paths": {
+          "source_dir": [
+            "/srv/dectl-config/lambdas/process"
+          ]
+        }
+      },
+      "workflow": {
+        "name": "acme-dev-finance-workflow",
+        "durable": true,
+        "source_dir": "lambdas/workflow",
+        "paths": {
+          "source_dir": [
+            "/srv/dectl-config/lambdas/workflow"
+          ]
+        }
+      }
+    },
+    "sfn": {
+      "flow": {
+        "name": "acme-dev-finance-flow",
+        "log_group": "/aws/vendedlogs/states/acme-dev-finance-flow",
+        "definition_file": "flow.asl.json.tftpl",
+        "definition_substitutions": {
+          "process_arn": "arn:aws:lambda:us-east-2:123456789012:function:acme-dev-finance-process-invoices",
+          "load_job": "acme-dev-finance-load",
+          "load_timeout_seconds": "3600",
+          "min_orders": "1",
+          "load_enabled": "true",
+          "landing_key": "{% 's3://acme-dev-finance-raw/invoices/incoming/' & $states.input.date & '.json' %}",
+          "loaded_output": "{% $merge([$states.input, {'stage': 'loaded'}]) %}"
+        },
+        "live_alias": "live",
+        "paths": {
+          "definition_file": [
+            "/srv/dectl-config/flow.asl.json.tftpl"
+          ]
+        }
+      }
+    },
+    "s3": {
+      "raw": {
+        "bucket": "acme-dev-finance-raw"
+      },
+      "curated": {
+        "bucket": "acme-dev-finance-curated"
+      }
+    },
+    "iceberg": {
+      "events": {
+        "database": "acme_dev_finance",
+        "table": "invoices",
+        "paths": {}
+      }
+    },
+    "jenkins": {
+      "job_path": "data-engineering/finance-deploy",
+      "actions": [
+        "apply",
+        "plan"
+      ]
+    },
+    "resources": [
+      {
+        "kind": "glue",
+        "alias": "load",
+        "aws_name": "acme-dev-finance-load",
+        "code": [
+          "s3://acme-dev-finance-scripts/scripts/load.py"
+        ],
+        "identifier": "acme-dev-finance-load",
+        "verbs": [
+          "deploy",
+          "logs",
+          "plan",
+          "run",
+          "runs"
+        ],
+        "actions": []
+      },
+      {
+        "kind": "lambda",
+        "alias": "process",
+        "aws_name": "acme-dev-finance-process-invoices",
+        "code": [
+          "lambdas/process"
+        ],
+        "identifier": "arn:aws:lambda:us-east-2:123456789012:function:acme-dev-finance-process-invoices",
+        "verbs": [
+          "deploy",
+          "logs",
+          "payloads",
+          "run"
+        ],
+        "actions": []
+      },
+      {
+        "kind": "lambda",
+        "alias": "workflow",
+        "aws_name": "acme-dev-finance-workflow",
+        "code": [
+          "lambdas/workflow"
+        ],
+        "identifier": "arn:aws:lambda:us-east-2:123456789012:function:acme-dev-finance-workflow",
+        "verbs": [
+          "deploy",
+          "executions",
+          "history",
+          "logs",
+          "payloads",
+          "run"
+        ],
+        "actions": []
+      },
+      {
+        "kind": "sfn",
+        "alias": "flow",
+        "aws_name": "acme-dev-finance-flow",
+        "code": [
+          "flow.asl.json.tftpl"
+        ],
+        "identifier": "arn:aws:states:us-east-2:123456789012:stateMachine:acme-dev-finance-flow",
+        "verbs": [
+          "deploy",
+          "logs",
+          "payloads",
+          "plan",
+          "run",
+          "runs"
+        ],
+        "actions": []
+      },
+      {
+        "kind": "s3",
+        "alias": "raw",
+        "aws_name": "acme-dev-finance-raw",
+        "code": [],
+        "identifier": "s3://acme-dev-finance-raw",
+        "verbs": [
+          "mount",
+          "unmount",
+          "uri"
+        ],
+        "actions": []
+      },
+      {
+        "kind": "s3",
+        "alias": "curated",
+        "aws_name": "acme-dev-finance-curated",
+        "code": [],
+        "identifier": "s3://acme-dev-finance-curated",
+        "verbs": [
+          "mount",
+          "unmount",
+          "uri"
+        ],
+        "actions": []
+      },
+      {
+        "kind": "iceberg",
+        "alias": "events",
+        "aws_name": "acme_dev_finance.invoices",
+        "code": [],
+        "identifier": "acme_dev_finance.invoices",
+        "verbs": [
+          "branches",
+          "diff",
+          "files",
+          "history",
+          "snapshots"
+        ],
+        "actions": []
+      },
+      {
+        "kind": "jenkins",
+        "alias": null,
+        "aws_name": "data-engineering/finance-deploy",
+        "code": [],
+        "identifier": "data-engineering/finance-deploy",
+        "verbs": [
+          "logs",
+          "status"
+        ],
+        "actions": [
+          "apply",
+          "plan"
+        ]
+      }
+    ],
+    "monitor": {
+      "lambdas": [
+        "process",
+        "workflow"
+      ],
+      "step_functions": [
+        "flow"
+      ]
+    }
+  },
+  {
+    "pipeline": "sales",
+    "resolve_paths_from": {
+      "path": "/srv/dectl-config",
+      "declared": false
+    },
+    "glue": {
+      "load": {
+        "name": "acme-dev-sales-load",
+        "script_bucket": "acme-dev-sales-scripts",
+        "script_prefix": "scripts",
+        "scripts": [
+          "load.py"
+        ],
+        "script_uris": [
+          "s3://acme-dev-sales-scripts/scripts/load.py"
+        ],
+        "managed": {
+          "max_capacity": 1.0
+        },
+        "paths": {
+          "scripts": [
+            "/srv/dectl-config/load.py"
+          ]
+        }
+      }
+    },
+    "lambda": {
+      "process": {
+        "name": "acme-dev-sales-process-orders",
+        "durable": false,
+        "source_dir": "lambdas/process",
+        "paths": {
+          "source_dir": [
+            "/srv/dectl-config/lambdas/process"
+          ]
+        }
+      },
+      "workflow": {
+        "name": "acme-dev-sales-workflow",
+        "durable": true,
+        "source_dir": "lambdas/workflow",
+        "paths": {
+          "source_dir": [
+            "/srv/dectl-config/lambdas/workflow"
+          ]
+        }
+      }
+    },
+    "sfn": {
+      "flow": {
+        "name": "acme-dev-sales-flow",
+        "log_group": "/aws/vendedlogs/states/acme-dev-sales-flow",
+        "definition_file": "flow.asl.json.tftpl",
+        "definition_substitutions": {
+          "process_arn": "arn:aws:lambda:us-east-2:123456789012:function:acme-dev-sales-process-orders",
+          "load_job": "acme-dev-sales-load",
+          "load_timeout_seconds": "3600",
+          "min_orders": "1",
+          "load_enabled": "true",
+          "landing_key": "{% 's3://acme-dev-sales-raw/orders/incoming/' & $states.input.date & '.json' %}",
+          "loaded_output": "{% $merge([$states.input, {'stage': 'loaded'}]) %}"
+        },
+        "live_alias": "live",
+        "paths": {
+          "definition_file": [
+            "/srv/dectl-config/flow.asl.json.tftpl"
+          ]
+        }
+      }
+    },
+    "s3": {
+      "raw": {
+        "bucket": "acme-dev-sales-raw"
+      },
+      "curated": {
+        "bucket": "acme-dev-sales-curated"
+      }
+    },
+    "iceberg": {
+      "events": {
+        "database": "acme_dev_sales",
+        "table": "orders",
+        "paths": {}
+      }
+    },
+    "jenkins": {
+      "job_path": "data-engineering/sales-deploy",
+      "actions": [
+        "apply",
+        "plan"
+      ]
+    },
+    "resources": [
+      {
+        "kind": "glue",
+        "alias": "load",
+        "aws_name": "acme-dev-sales-load",
+        "code": [
+          "s3://acme-dev-sales-scripts/scripts/load.py"
+        ],
+        "identifier": "acme-dev-sales-load",
+        "verbs": [
+          "deploy",
+          "logs",
+          "plan",
+          "run",
+          "runs"
+        ],
+        "actions": []
+      },
+      {
+        "kind": "lambda",
+        "alias": "process",
+        "aws_name": "acme-dev-sales-process-orders",
+        "code": [
+          "lambdas/process"
+        ],
+        "identifier": "arn:aws:lambda:us-east-2:123456789012:function:acme-dev-sales-process-orders",
+        "verbs": [
+          "deploy",
+          "logs",
+          "payloads",
+          "run"
+        ],
+        "actions": []
+      },
+      {
+        "kind": "lambda",
+        "alias": "workflow",
+        "aws_name": "acme-dev-sales-workflow",
+        "code": [
+          "lambdas/workflow"
+        ],
+        "identifier": "arn:aws:lambda:us-east-2:123456789012:function:acme-dev-sales-workflow",
+        "verbs": [
+          "deploy",
+          "executions",
+          "history",
+          "logs",
+          "payloads",
+          "run"
+        ],
+        "actions": []
+      },
+      {
+        "kind": "sfn",
+        "alias": "flow",
+        "aws_name": "acme-dev-sales-flow",
+        "code": [
+          "flow.asl.json.tftpl"
+        ],
+        "identifier": "arn:aws:states:us-east-2:123456789012:stateMachine:acme-dev-sales-flow",
+        "verbs": [
+          "deploy",
+          "logs",
+          "payloads",
+          "plan",
+          "run",
+          "runs"
+        ],
+        "actions": []
+      },
+      {
+        "kind": "s3",
+        "alias": "raw",
+        "aws_name": "acme-dev-sales-raw",
+        "code": [],
+        "identifier": "s3://acme-dev-sales-raw",
+        "verbs": [
+          "mount",
+          "unmount",
+          "uri"
+        ],
+        "actions": []
+      },
+      {
+        "kind": "s3",
+        "alias": "curated",
+        "aws_name": "acme-dev-sales-curated",
+        "code": [],
+        "identifier": "s3://acme-dev-sales-curated",
+        "verbs": [
+          "mount",
+          "unmount",
+          "uri"
+        ],
+        "actions": []
+      },
+      {
+        "kind": "iceberg",
+        "alias": "events",
+        "aws_name": "acme_dev_sales.orders",
+        "code": [],
+        "identifier": "acme_dev_sales.orders",
+        "verbs": [
+          "branches",
+          "diff",
+          "files",
+          "history",
+          "snapshots"
+        ],
+        "actions": []
+      },
+      {
+        "kind": "jenkins",
+        "alias": null,
+        "aws_name": "data-engineering/sales-deploy",
+        "code": [],
+        "identifier": "data-engineering/sales-deploy",
+        "verbs": [
+          "logs",
+          "status"
+        ],
+        "actions": [
+          "apply",
+          "plan"
+        ]
+      }
+    ],
+    "monitor": {
+      "lambdas": [
+        "process",
+        "workflow"
+      ],
+      "step_functions": [
+        "flow"
+      ]
+    }
+  }
+]

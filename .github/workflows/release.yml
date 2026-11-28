@@ -22,6 +22,10 @@ jobs:
   validate:
     uses: ./.github/workflows/validate.yml
 
+  # python-semantic-release reads every commit on main, and the version the
+  # shared workflow pins has no path or scope filter. So a feat or fix under
+  # tui/ cuts a dectl release too, whose wheel holds the Python code of the
+  # one before it.
   release:
     needs: validate
     uses: datapointchris/reusable-workflows/.github/workflows/python-semantic-release.yml@v1
@@ -47,3 +51,161 @@ jobs:
     secrets:
       username: ${{ secrets.PYPI_ICB_USERNAME }}
       password: ${{ secrets.PYPI_ICB_PASSWORD }}
+
+  # dectl-tui's stream, tagged tui/vX.Y.Z from the conventional commits under
+  # tui/. Go reads a module in a subdirectory from tags prefixed with that
+  # directory, so the tag is also what `go install ...@latest` resolves. Its
+  # release carries dectl-tui_<version>_<os>_<arch>.tar.gz for each platform,
+  # with the binary at the archive's root, and checksums.txt.
+  #
+  # The release is not marked latest. dectl's self-update takes the repo's
+  # latest release as dectl's own, so that mark stays on a dectl release.
+  #
+  # The tag is not pushed here. It lands with the release, so a failed build
+  # leaves no tag, and the next run cuts the same version again.
+  tui-version:
+    name: Resolve dectl-tui's version
+    needs: validate
+    runs-on: ubuntu-26.04
+    defaults:
+      run:
+        shell: bash
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.tui.outputs.tag }}
+      previous: ${{ steps.tui.outputs.previous }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install svu
+        run: |
+          release/install-tools "$RUNNER_TEMP/bin" svu
+          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+
+      - name: Resolve dectl-tui's version
+        id: tui
+        run: release/resolve-version --prefix tui/v --path tui >>"$GITHUB_OUTPUT"
+
+  tui-build:
+    name: Build dectl-tui for ${{ matrix.goos }}/${{ matrix.goarch }}
+    needs: tui-version
+    if: needs.tui-version.outputs.tag != ''
+    runs-on: ubuntu-26.04
+    defaults:
+      run:
+        shell: bash
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        goos: [linux, darwin]
+        goarch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: tui/go.mod
+          cache-dependency-path: tui/go.sum
+
+      # The underscores delimit the OS and the Go arch as words, which is how
+      # a self-updater matches an asset to a machine. CGO is off, so the
+      # binary runs on a machine without the build host's libc.
+      - name: Build and archive
+        working-directory: tui
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: '0'
+          TAG: ${{ needs.tui-version.outputs.tag }}
+        run: |
+          version="${TAG#tui/}"
+          mkdir -p ../dist
+          go build -trimpath -ldflags "-s -w -X main.version=${version}" -o ../dist/dectl-tui ./cmd/dectl-tui
+          tar -czf "../dist/dectl-tui_${version#v}_${GOOS}_${GOARCH}.tar.gz" -C ../dist dectl-tui
+          rm ../dist/dectl-tui
+
+      # The publish job attaches these in this run, so a day outlives every use.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dectl-tui-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  tui-publish:
+    name: Publish dectl-tui's release
+    needs: [release, tui-version, tui-build]
+    if: always() && needs.release.result == 'success' && needs.tui-build.result == 'success'
+    runs-on: ubuntu-26.04
+    defaults:
+      run:
+        shell: bash
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.tui-version.outputs.tag }}
+      PREVIOUS: ${{ needs.tui-version.outputs.previous }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: dectl-tui-*
+          path: dist
+          merge-multiple: true
+
+      # `--` rather than `./*`, because sha256sum echoes its argument and the
+      # release asset is named `name`, not `./name`.
+      - name: Generate checksums
+        run: cd dist && sha256sum -- *.tar.gz >checksums.txt
+
+      - name: Build release notes
+        run: |
+          {
+            echo '## Changes'
+            echo
+            git log --no-merges --pretty='- %s (%h)' "${PREVIOUS:+${PREVIOUS}..}HEAD" -- tui
+            if [ -n "$PREVIOUS" ]; then
+              echo
+              echo "**Full changelog**: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/${PREVIOUS}...${TAG}"
+            fi
+          } >"$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+
+      # The run for a newer push resolves from the same previous tag, so it
+      # releases these commits too. A tag already on this commit means GitHub
+      # failed partway through an earlier publish. The newer run refuses to
+      # version past that tag, so this run publishes it whatever the tip.
+      - name: Leave the release to a newer push
+        id: tip
+        run: |
+          tagged=$(git ls-remote origin "refs/tags/$TAG" | tail -n 1 | cut -f1)
+          if [ "$tagged" = "$GITHUB_SHA" ]; then
+            echo "$TAG already names ${GITHUB_SHA} with no release, so this run publishes it"
+            exit 0
+          fi
+          tip=$(git ls-remote --exit-code origin "$GITHUB_REF" | cut -f1)
+          [ -n "$tip" ] || { echo "origin names no commit for $GITHUB_REF" >&2; exit 1; }
+          if [ "$tip" != "$GITHUB_SHA" ]; then
+            echo "$GITHUB_REF is at ${tip}, past ${GITHUB_SHA}; the run for ${tip} releases these commits"
+            echo "superseded=true" >>"$GITHUB_OUTPUT"
+          fi
+
+      # gh uploads every asset to a draft and publishes it last, creating the
+      # tag on this commit as it does.
+      - name: Publish the release
+        if: steps.tip.outputs.superseded != 'true'
+        run: |
+          release/publish-github-release "$TAG" dist/* --target "$GITHUB_SHA" --title "$TAG" \
+            --notes-file "$RUNNER_TEMP/notes.md" --latest=false

@@ -1,0 +1,14 @@
+[
+  {
+    "timestamp": "2026-11-27 11:00:01.004000+00:00",
+    "snapshot_id": 2207129855211001222,
+    "operation": "append",
+    "is_current_ancestor": true
+  },
+  {
+    "timestamp": "2026-11-28 11:00:02.417000+00:00",
+    "snapshot_id": 4410381126658127109,
+    "operation": "append",
+    "is_current_ancestor": true
+  }
+]

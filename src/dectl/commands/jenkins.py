@@ -196,13 +196,17 @@ def make_jenkins_app(pipeline_name: str, pipeline: PipelineConfig, config: Dectl
         resp = jenkins_request(config, 'GET', f'{build_url_path(resolved(), build)}/api/json', 200)
         data = resp.json()
         building = data.get('building', False)
-        result = data.get('result', 'IN PROGRESS' if building else 'UNKNOWN')
+        # Jenkins sends `"result": null` while the build runs, so a key default would never fire.
+        result = data.get('result') or ('IN PROGRESS' if building else 'UNKNOWN')
         number = data.get('number', '?')
         display = data.get('displayName', f'#{number}')
         exit_code = 0 if building or result == 'SUCCESS' else 3
 
         if as_json:
-            emit_json({'build': display, 'number': number, 'building': building, 'result': result})
+            outcome = None if building else ('succeeded' if result == 'SUCCESS' else 'failed')
+            emit_json(
+                {'build': display, 'number': number, 'building': building, 'result': result, 'finished': not building, 'outcome': outcome}
+            )
         elif building:
             info(f'{display} - [yellow]BUILDING[/yellow]')
         elif result == 'SUCCESS':

@@ -1,6 +1,7 @@
 from typing import Any
 
 from dectl.config import ROOT_SITE
+from dectl.config import DectlConfig
 from dectl.config import PipelineConfig
 from dectl.config import declared_paths
 from dectl.config import pipeline_root
@@ -11,6 +12,7 @@ from dectl.env import warn_if_environment_had_no_effect
 from dectl.output import info
 from dectl.resource_kinds import RESOURCE_KINDS
 from dectl.resource_kinds import AliasPaths
+from dectl.resource_kinds import resources_with_verbs
 
 
 def resource_types(pipeline: PipelineConfig) -> list[str]:
@@ -62,11 +64,12 @@ def resolved_paths(pipeline: PipelineConfig) -> dict[str, AliasPaths]:
     return grouped
 
 
-def pipeline_to_dict(name: str, pipeline: PipelineConfig) -> dict[str, Any]:
+def pipeline_to_dict(name: str, pipeline: PipelineConfig, config: DectlConfig) -> dict[str, Any]:
     """Build the stable --json shape for a pipeline: alias -> resolved AWS name per resource.
 
     Names are env-substituted so the JSON reflects the active environment, matching what the
-    human view prints. This is the documented schema for `list --json` / `config show --json`."""
+    human view prints. `resources` lists every resource with a command and the verbs it holds.
+    `schemas/list.schema.json` is the shape of `list --json` and `config show --json`."""
     warn_if_environment_had_no_effect(aws_names_only(pipeline))
     resolved = resolved_paths(pipeline)
     return {
@@ -79,6 +82,7 @@ def pipeline_to_dict(name: str, pipeline: PipelineConfig) -> dict[str, Any]:
             'declared': pipeline.resolve_paths_from is not None,
         },
         **{kind.word: kind.json_section(pipeline, resolved.get(kind.word, {})) for kind in RESOURCE_KINDS},
+        'resources': resources_with_verbs(name, pipeline, config),
         # Aliases into this pipeline rather than AWS names, so nothing here is substituted. It
         # decides which log groups are tailed, and a reader could see that nowhere else.
         'monitor': pipeline.monitor.model_dump(),

@@ -21,6 +21,7 @@ from dectl.asl import TemplateProblem
 from dectl.asl import definition_diff
 from dectl.asl import render_definition
 from dectl.asl import suggest_substitutions
+from dectl.commands.payloads import make_payloads_app
 from dectl.config import DectlConfig
 from dectl.config import PipelineConfig
 from dectl.config import StepFunctionConfig
@@ -37,15 +38,20 @@ from dectl.output import error
 from dectl.output import info
 from dectl.output import success
 from dectl.output import warn
+from dectl.payloads import payloads_dir
 from dectl.payloads import read_payload
+from dectl.run_outcome import run_fields
 from dectl.session import make_session
 from dectl.values import refuse_unusable_values
 
 EXECUTION_STATUS_COLORS = {'SUCCEEDED': 'green', 'FAILED': 'red', 'ABORTED': 'red', 'TIMED_OUT': 'red', 'RUNNING': 'cyan'}
+# An execution in any other status, RUNNING or PENDING_REDRIVE, may still change.
+FINISHED_EXECUTION_STATUSES = frozenset({'SUCCEEDED', 'FAILED', 'ABORTED', 'TIMED_OUT'})
+FAILED_EXECUTION_STATUSES = FINISHED_EXECUTION_STATUSES - {'SUCCEEDED'}
 
 
-def state_machine_arn(config: DectlConfig, sfn: StepFunctionConfig) -> str:
-    return f'arn:aws:states:{config.defaults.region}:{config.defaults.account_id}:stateMachine:{sfn.name}'
+def state_machine_arn(config: DectlConfig, name: str) -> str:
+    return f'arn:aws:states:{config.defaults.region}:{config.defaults.account_id}:stateMachine:{name}'
 
 
 def alias_arn(machine_arn: str, alias: str) -> str:
@@ -234,7 +240,7 @@ def add_definition_verbs(
         source = resolve_from_root(pipeline, substitute_env(definition_file))
         template = read_definition_template(source)
         rendering = render_definition(template, sfn.definition_substitutions)
-        machine_arn = state_machine_arn(config, sfn)
+        machine_arn = state_machine_arn(config, sfn.name)
         if rendering.problems:
             refuse_template_problems(source, template, sfn, config, machine_arn, rendering.problems)
         rendered = parse_rendered(source, rendering.text)
@@ -349,6 +355,7 @@ def make_sfn_machine_app(
         epilog=(
             'Examples:\n\n'
             f'dectl {pipeline_name} sfn {alias} run\n\n'
+            f'dectl {pipeline_name} sfn {alias} run --payload nightly-backfill\n\n'
             f'dectl {pipeline_name} sfn {alias} run --payload-file input.json --follow'
         ),
     )
@@ -357,13 +364,17 @@ def make_sfn_machine_app(
             str | None,
             typer.Option('--payload-file', help='JSON input: a file path, or - for stdin. Defaults to {}.'),
         ] = None,
+        payload_name: Annotated[
+            str | None,
+            typer.Option('--payload', help='A named payload, as "payloads list" lists them. Not with --payload-file.'),
+        ] = None,
         follow: Annotated[bool, typer.Option('--follow', '-f', help='Tail the execution history until it finishes.')] = False,
     ) -> None:
         """Start a state machine execution and print its ARN (add --follow to tail its history)."""
         sfn = resolved()
-        payload = read_payload(payload_file)
+        payload = read_payload(payload_file, payload_name, payloads_dir(pipeline_name, StepFunctionConfig.RESOURCE, alias))
         client = make_session(config).client('stepfunctions')
-        arn = state_machine_arn(config, sfn)
+        arn = state_machine_arn(config, sfn.name)
 
         resp = client.start_execution(stateMachineArn=arn, input=payload)
         execution_arn = resp['executionArn']
@@ -388,7 +399,7 @@ def make_sfn_machine_app(
         client = make_session(config).client('stepfunctions')
 
         if not execution:
-            execution = latest_execution_arn(client, state_machine_arn(config, sfn))
+            execution = latest_execution_arn(client, state_machine_arn(config, sfn.name))
             if not execution:
                 error('no executions found for this state machine')
                 raise typer.Exit(1)
@@ -409,7 +420,7 @@ def make_sfn_machine_app(
         executions = (
             []
             if limit == 0
-            else client.list_executions(stateMachineArn=state_machine_arn(config, sfn), maxResults=limit).get('executions', [])
+            else client.list_executions(stateMachineArn=state_machine_arn(config, sfn.name), maxResults=limit).get('executions', [])
         )
 
         if as_json:
@@ -418,8 +429,11 @@ def make_sfn_machine_app(
                     {
                         'name': e.get('name'),
                         'status': e.get('status'),
+                        **run_fields(e.get('status'), finished=FINISHED_EXECUTION_STATUSES, failed=FAILED_EXECUTION_STATUSES),
                         'started': e.get('startDate'),
                         'stopped': e.get('stopDate'),
+                        # What `logs` takes, so a reader of this list can tail one execution.
+                        'arn': e.get('executionArn'),
                     }
                     for e in executions
                 ]
@@ -447,6 +461,7 @@ def make_sfn_machine_app(
             )
         console.print(table)
 
+    sfn_app.add_typer(make_payloads_app(pipeline_name, StepFunctionConfig.RESOURCE, alias), name='payloads')
     return sfn_app
 
 

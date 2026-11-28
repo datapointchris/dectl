@@ -46,9 +46,9 @@ def test_every_pipeline_field_is_a_resource_kind_or_named_otherwise():
 
 def test_pipeline_to_dict_has_stable_shape_and_substitutes_env(monkeypatch):
     monkeypatch.setattr(active_environment, 'name', 'prod')
-    pipeline = make_pipeline().pipelines['salesdata']
+    config = make_pipeline()
 
-    data = pipeline_to_dict('salesdata', pipeline)
+    data = pipeline_to_dict('salesdata', config.pipelines['salesdata'], config)
 
     assert data['pipeline'] == 'salesdata'
     assert data['glue']['source-copy']['name'] == 'salesdata-prod-source-copy'
@@ -77,14 +77,15 @@ def test_json_carries_the_resolved_path_of_every_declared_path():
     # StepFunctionConfig a declared `definition_file` left the old assertion green while the
     # field was resolved and published nowhere, which is a completeness guard reporting complete
     # on a member it never looked at.
-    pipeline = rooted_pipeline().pipelines['salesdata']
+    config = rooted_pipeline()
+    pipeline = config.pipelines['salesdata']
 
-    data = pipeline_to_dict('salesdata', pipeline)
+    data = pipeline_to_dict('salesdata', pipeline, config)
 
     # The sections that are not alias maps, named rather than skipped by shape. Skipping
     # anything that does not look like one makes a section published under the wrong shape
     # vanish from this walk, which is the guard reporting complete on a member it never saw.
-    not_alias_keyed = {'pipeline', 'resolve_paths_from', 'monitor', 'jenkins'}
+    not_alias_keyed = {'pipeline', 'resolve_paths_from', 'monitor', 'jenkins', 'resources'}
     assert not_alias_keyed <= set(data)
 
     published: set[tuple[str, str, str]] = set()
@@ -146,7 +147,7 @@ def test_every_managed_definition_field_reaches_json(field):
     )
     pipeline = config.pipelines['salesdata']
 
-    published = pipeline_to_dict('salesdata', pipeline)
+    published = pipeline_to_dict('salesdata', pipeline, config)
 
     assert published['glue']['j']['managed'][field] == configured[field], f'{field} is managed and absent from --json'
 
@@ -164,6 +165,6 @@ def test_an_unmanaged_definition_field_is_absent_rather_than_null():
         }
     )
 
-    published = pipeline_to_dict('salesdata', config.pipelines['salesdata'])
+    published = pipeline_to_dict('salesdata', config.pipelines['salesdata'], config)
 
     assert published['glue']['j']['managed'] == {}

@@ -31,6 +31,14 @@ uv tool install .                                            # from a checkout o
 
 Upgrade such an install by running the same command again with `--reinstall`.
 
+The board that bare `dectl` opens is a Go program of its own, released from `tui/` under `tui/v`
+tags. Install it with Go, or take the archive for your platform from a `tui/v` release:
+
+```bash
+go install github.com/datapointchris/dectl/tui/cmd/dectl-tui@latest
+dectl-tui --version
+```
+
 `dectl update` installs the latest release over the running one. `dectl update --check` only
 reports whether there is one. Once a day, on a terminal, a command that finds a later release prints
 one line to stderr. Setting `NO_AUTO_UPDATE` or `DECTL_NO_AUTO_UPDATE` to anything turns that off.
@@ -120,6 +128,68 @@ makes a command that would prompt refuse instead, naming the flag that answers t
 | Give the aws CLI a bucket | `s3 export`, `s3 ALIAS uri` | the config |
 | When did this table's numbers move | `iceberg ALIAS diff`, `iceberg ALIAS snapshots` | the Glue catalog entry and the table's metadata file |
 | Can this config be used | `config validate` | the config, and the files it names |
+| What is every resource of a pipeline doing now | bare `dectl` on a terminal, or `dectl tui` | each resource's `--json` reads, through dectl |
+
+## The board — bare `dectl` browses a pipeline's resources, and each key runs one of dectl's verbs
+
+```bash
+dectl                         # on a terminal, opens the board; piped, prints the help
+dectl --env prod              # the board, with every command it runs under prod
+dectl tui --view pipelines    # the board, opened on the pipelines tab
+dectl-tui --once              # one frame of the resources tab, printed at $COLUMNS by $LINES
+dectl-tui --json              # the same tab as a JSON snapshot
+DECTL_ENV=prod dectl-tui      # the board under prod, read from the variable as dectl reads it
+```
+
+Bare `dectl` hands the terminal to `dectl-tui`, a separate program. The board reads every row
+through dectl's own `--json` reads, and every key runs one of dectl's verbs. So the board can do
+nothing that the CLI cannot. The CLI stays the one program that reaches AWS.
+
+dectl hands the board its own path as `--dectl`, so the board runs the dectl that opened it rather
+than the first one on PATH. It passes `--env` only where the flag chose the environment. The board
+inherits `DECTL_ENV` from dectl and hands it to each command as that same variable. So every
+command still reports `DECTL_ENV` as the environment's source. dectl also hands on `--no-input`.
+When `dectl-tui` is not on PATH, bare `dectl` prints the help. On a terminal it adds a line saying
+how to install the board.
+
+The pipelines tab lists each pipeline beside its count of each resource kind. `enter` opens one on
+the resources tab. That tab has a row for each entry of the pipeline's `list --json` `resources`,
+with its alias, its AWS name and its newest run. Each row reads again on a steady pace, and faster
+while any run is under way. `rowsEvery` and `runningEvery` in `tui/board/session.go` set the two
+paces. When a read fails, the board keeps the last rows and draws their age and the read's stderr
+under them. The header names the environment and its source. It draws the environment red outside
+`defaults.environment`.
+
+dectl reads each resource's verbs off its command tree and lists them in the resource's entry. A
+key shows only on a row whose entry lists the key's verb.
+
+| Key | Does | Shown where the resource has |
+| --- | --- | --- |
+| `enter` | opens the resource's recent runs, or its names in place | any row |
+| `esc` | back to the resources from the runs | the runs |
+| `r` | `run`, picking a named payload where it has `payloads`; `enter` takes the last one used | `run` |
+| `e` | `payloads edit`, on a named payload or a new one | `payloads` |
+| `d` | `plan`, or `diff` where it has no `plan` | `plan` or `diff` |
+| `P` | `deploy`, asking y/N first outside the default environment | `deploy` |
+| `l` | `logs --follow`, of the run under the cursor in the runs | `logs` |
+| `a` | runs and follows an action from its config, such as a Jenkins job's, asking as `P` does | actions |
+| `w` | `monitor` | a pipeline with a `monitor` block |
+| `E` | switches the environment and reads every row again | both tabs |
+| `y` | copies its ARN, `s3://` URI or name | any row |
+
+`r` never asks. The streaming keys are `l`, `w` and a followed run. Each hands the terminal to
+dectl until the stream ends. The board then waits for `enter` before it draws again. Quitting
+waits until each run started from a key has returned. A Lambda's `run` returns when the function
+does. A Glue job's or a state machine's `run` returns once it has started. The board runs a
+durable Lambda with `--async`, so its `run` returns once Lambda has taken the event.
+
+Each run read prints `finished` and `outcome` beside the service's own state. The board colors a
+run and paces its reads from those two fields, so it keeps no list of any service's states.
+
+Each `--json` document that the board reads has a JSON Schema under `schemas/`. The board's own
+`--json` snapshot has one too. dectl's tests hold its output to them, and the board's tests hold
+its recordings to the same files. When the board cannot decode what dectl printed, it names both
+programs' versions rather than drawing a guess.
 
 ## `--env` — one config drives every environment by swapping one token
 
@@ -143,6 +213,11 @@ config's environment as the default even when `DECTL_ENV` overrides it. Bare `de
 active environment and its source above the help, and `dectl env` prints it alone.
 
 The scheme assumes one AWS account across environments. Only the names change.
+
+`defaults.environments` names the environments that the board's `E` key offers, in order. Left
+out, `E` takes a name typed on one line. The loader refuses a list without `defaults.environment`,
+because that list would offer no way back to the default. `dectl env --json` prints the list
+beside the active environment, its source and the default.
 
 A name that hardcodes its environment ignores `--env`. A deploy with `--env prod` against a name
 spelled `my-dev-function` acts on dev and succeeds. So when `--env` or `DECTL_ENV` was set and the
@@ -255,6 +330,20 @@ Where another deploy replaces `$LATEST` while it waits for its own update to set
 nothing, leaves the alias where it was, and says so.
 
 A payload comes from a file, or from stdin as `-`, never from an inline argument.
+
+### Named payloads: a body kept beside the config and sent by name
+
+```bash
+dectl example-pipeline lambda my-function payloads edit nightly-backfill   # opens it in $VISUAL or $EDITOR, as {} where new
+dectl example-pipeline lambda my-function run --payload nightly-backfill   # sends it
+dectl example-pipeline lambda my-function payloads                         # lists them; `payloads list --json` too
+```
+
+When a resource runs with the same body more than once, keep the body by name. Each one is a plain
+JSON file at `payloads/PIPELINE/KIND/ALIAS/NAME.json` beside `config.yaml`. `sfn` runs take them
+the same way. dectl sends the file as written to every environment and substitutes nothing in it.
+JSON is full of braces, so `{env}` substitution would refuse an ordinary body. `run` refuses
+`--payload` together with `--payload-file`. Given a name it does not hold, it lists the ones it does.
 
 `run` waits for the function's own timeout plus a margin. A call that does not answer within it is
 reported, not retried. `Invoke` is the one Lambda call that cannot be taken back, so dectl sends it
@@ -752,5 +841,8 @@ on each resource that declares one.
 
 - `$XDG_CONFIG_HOME/dectl/config.yaml` and `pipelines/`: the config, written only by `config init`
   and `config edit`.
-- `$XDG_STATE_HOME/dectl/`: when the update check last ran, and what it found.
+- `$XDG_CONFIG_HOME/dectl/payloads/`: the named payloads, written only by `payloads edit`.
+- `$XDG_STATE_HOME/dectl/`: when the update check last ran, and what it found. The board keeps its
+  tab, sort and column choices in `tui-display.json` there, and the pipeline and each resource's
+  last payload in `tui-last-used.json`.
 - `~/buckets/PIPELINE/ALIAS`: the directory `s3 ALIAS mount` creates and mounts on.

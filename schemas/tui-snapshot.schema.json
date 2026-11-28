@@ -1,0 +1,142 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:dectl:tui-snapshot:v1",
+  "title": "dectl tui --json",
+  "description": "What one tab of the board draws, as --once prints it. dectl-tui writes it, so its times are RFC 3339 rather than dectl's own form.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "view",
+    "environment",
+    "source",
+    "default_environment",
+    "region",
+    "pipeline",
+    "pipelines",
+    "resources",
+    "fault"
+  ],
+  "definitions": {
+    "moment": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "An RFC 3339 time in UTC, or null where there is none."
+    }
+  },
+  "properties": {
+    "view": {
+      "type": "string",
+      "enum": [
+        "pipelines",
+        "resources"
+      ]
+    },
+    "environment": {
+      "type": "string",
+      "description": "The environment substituted for {env}, as dectl env --json resolved it. Empty before that read lands."
+    },
+    "source": {
+      "type": "string",
+      "description": "Where the environment came from, as dectl env --json names it."
+    },
+    "default_environment": {
+      "type": "string",
+      "description": "The config's own environment. P and a ask first wherever environment differs from it."
+    },
+    "region": {
+      "type": "string"
+    },
+    "pipeline": {
+      "type": "string",
+      "description": "The pipeline the resources tab shows, or empty."
+    },
+    "pipelines": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "pipeline",
+          "counts"
+        ],
+        "properties": {
+          "pipeline": {
+            "type": "string"
+          },
+          "counts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "How many resources of each kind."
+          }
+        }
+      }
+    },
+    "resources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "alias",
+          "aws_name",
+          "identifier",
+          "last_run",
+          "state",
+          "started",
+          "ended",
+          "read_at",
+          "fault"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "The resource's word in dectl list --json, such as glue or sfn."
+          },
+          "alias": {
+            "type": "string",
+            "description": "The config key, or empty for a kind held without aliases, such as jenkins."
+          },
+          "aws_name": {
+            "type": "string",
+            "description": "The AWS name, or the Jenkins job path."
+          },
+          "identifier": {
+            "type": "string",
+            "description": "What y copies: its ARN where dectl knows one, a bucket's s3:// URI, or else its AWS name."
+          },
+          "last_run": {
+            "type": "string",
+            "description": "The newest run's id, execution name, snapshot id or build, as the row draws it. Empty where nothing has run."
+          },
+          "state": {
+            "type": "string"
+          },
+          "started": {
+            "$ref": "#/definitions/moment"
+          },
+          "ended": {
+            "$ref": "#/definitions/moment"
+          },
+          "read_at": {
+            "$ref": "#/definitions/moment",
+            "description": "When the row's newest good read landed, or null where it has none."
+          },
+          "fault": {
+            "type": "string",
+            "description": "Why the newest read failed: the last line dectl wrote to stderr. Empty where it read."
+          }
+        }
+      }
+    },
+    "fault": {
+      "type": "string",
+      "description": "Why the view could not be read, or empty."
+    }
+  }
+}

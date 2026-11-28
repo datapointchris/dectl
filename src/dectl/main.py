@@ -1,10 +1,13 @@
 import importlib.metadata
 import json
+import os
+import shutil
+import sys
 from difflib import get_close_matches
-from itertools import starmap
 from typing import TYPE_CHECKING
 from typing import Annotated
 from typing import Any
+from typing import NoReturn
 
 import typer
 from botocore.exceptions import BotoCoreError
@@ -35,6 +38,7 @@ from dectl.output import info
 from dectl.output import stderr_console
 from dectl.pipeline_view import pipeline_to_dict
 from dectl.pipeline_view import render_pipeline
+from dectl.prompt import interactivity
 from dectl.prompt import set_no_input
 from dectl.resource_kinds import RESOURCE_KINDS
 from dectl.resource_kinds import attached_kinds
@@ -158,6 +162,42 @@ def print_environment_banner() -> None:
     info(f'environment: [bold]{active_environment.name}[/bold]  (from {active_environment.source})')
 
 
+# The board is a Go program of its own, found on PATH as git finds `git-<name>`. It reads and acts
+# only through this CLI's verbs, so every AWS call stays here.
+BOARD_PROGRAM = 'dectl-tui'
+BOARD_INSTALL = 'go install github.com/datapointchris/dectl/tui/cmd/dectl-tui@latest'
+BOARD_RELEASES = 'https://github.com/datapointchris/dectl/releases'
+BOARD_INSTALL_HINT = (
+    f'{BOARD_PROGRAM}, the board bare dectl opens, is not on PATH: {BOARD_INSTALL}, or take it from a tui/v release at {BOARD_RELEASES}'
+)
+
+
+def on_a_terminal() -> bool:
+    """Whether a person holds the keyboard and reads the screen, which the board needs."""
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
+def own_program() -> str:
+    """This dectl's executable, so the board runs it rather than another dectl earlier on PATH."""
+    invoked = sys.argv[0]
+    return os.path.abspath(invoked) if os.sep in invoked else shutil.which(invoked) or invoked
+
+
+def open_board(board: str, args: list[str]) -> NoReturn:
+    """Replace this process with the board, handing it this dectl, the root's --env and --no-input.
+
+    Only a flag passes as --env. DECTL_ENV stays in the environment the board inherits, and the
+    board reads it as dectl does, so every row's source still says DECTL_ENV. A config default
+    passes nothing, so the board's commands resolve it as this one did. Passed as --env, a default
+    would make every child warn that it changed nothing. The board draws a failed read from that
+    same stderr."""
+    flag = ['--env', active_environment.name] if active_environment.source == '--env' else []
+    no_input = ['--no-input'] if interactivity.no_input else []
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os.execv(board, [board, '--dectl', own_program(), *flag, *no_input, *args])
+
+
 # Click's ParameterSource enum names -> how a user would refer to that source.
 ENV_SOURCE_LABELS = {'COMMANDLINE': '--env', 'ENVIRONMENT': 'DECTL_ENV'}
 
@@ -198,7 +238,7 @@ def make_pipeline_app(name: str, pipeline: PipelineConfig, config: DectlConfig) 
     ) -> None:
         """Show this pipeline's jobs, functions, and buckets with their real AWS names."""
         if as_json:
-            emit_json(pipeline_to_dict(name, pipeline))
+            emit_json(pipeline_to_dict(name, pipeline, config))
         else:
             render_pipeline(name, pipeline)
 
@@ -272,8 +312,10 @@ def root_examples(pipelines: dict[str, PipelineConfig]) -> str:
 # these lines are printed with markup disabled; section headers get their style via a style arg.
 REFERENCE_INSTANCE_VERBS = [
     'glue    ALIAS  plan · deploy [--yes] · run [--follow] · logs [RUN_ID] [--follow] · runs [--limit N] [--json]',
-    'lambda  ALIAS  deploy [--publish] · run [--payload-file F|-] [--json] · logs [--follow]',
-    'sfn     ALIAS  run [--payload-file F|-] [--follow] · logs [ARN] [--follow] · runs [--limit N] [--json]',
+    'lambda  ALIAS  deploy [--publish] · run [--payload NAME|--payload-file F|-] [--json] · logs [--follow]',
+    '               payloads list [--json] · payloads edit NAME   (bare payloads lists them)',
+    'sfn     ALIAS  run [--payload NAME|--payload-file F|-] [--follow] · logs [ARN] [--follow] · runs [--limit N] [--json]',
+    '               payloads list [--json] · payloads edit NAME   (bare payloads lists them)',
     '               plan [--publish] · deploy [--publish]   (a machine configured with definition_file)',
     's3      ALIAS  mount · unmount · uri',
     'iceberg ALIAS  snapshots [--limit N] [--json] · history [--limit N] [--json]',
@@ -284,10 +326,11 @@ REFERENCE_INSTANCE_VERBS = [
 # durable execution, which spans many invocations, so invocation-shaped verbs answer nothing.
 REFERENCE_DURABLE_VERBS = [
     'lambda  ALIAS  deploy [--publish]',
-    '               run [--payload-file F|-] [--async] [--name N] [--follow] [--json]',
+    '               run [--payload NAME|--payload-file F|-] [--async] [--name N] [--follow] [--json]',
     '               executions [--status S] [--limit N] [--qualifier Q] [--all-versions] [--json]',
     '               history [EXECUTION] [--follow] [--no-data] [--json]',
     '               logs [EXECUTION] [--follow] [--all] [--context]',
+    '               payloads list [--json] · payloads edit NAME',
 ]
 REFERENCE_SET_VERBS = [
     's3 export [--prefix STR]',
@@ -298,6 +341,7 @@ REFERENCE_SET_VERBS = [
 ]
 REFERENCE_GLOBAL = [
     'reference · env [--json] · list [--json] · search KEYWORD [--json] · update [--check]',
+    'tui [--view TAB] [--once|--json]   (bare dectl on a terminal opens it)',
     'config  init · show [--json] · path · example · edit · validate [--json]',
 ]
 
@@ -406,6 +450,34 @@ def update(
     run_update(update_config(), check_only=check_only)
 
 
+@app.command(
+    'tui',
+    rich_help_panel='Global commands',
+    epilog=(
+        'Examples:\n\n'
+        'dectl tui — the board: a row per resource, and a key per verb on it\n\n'
+        'dectl --env prod tui --view resources — open on the resources tab, reading prod\n\n'
+        'COLUMNS=160 LINES=40 dectl tui --view resources --once — print one frame\n\n'
+        'dectl tui --view resources --json — the snapshot that frame is drawn from'
+    ),
+)
+def open_tui(
+    view: Annotated[str | None, typer.Option('--view', help='Open on this tab: pipelines or resources.')] = None,
+    once: Annotated[bool, typer.Option('--once', help='Print one frame of the tab at COLUMNS by LINES, then exit.')] = False,
+    as_json: Annotated[bool, typer.Option('--json', help="Print the tab's snapshot as JSON.")] = False,
+) -> None:
+    """Open the board: each pipeline's resources, with a key per verb on the row under the cursor.
+
+    The board is dectl-tui, a program of its own found on PATH. It reads every row through this
+    CLI's --json verbs and acts through its other verbs, so every rule stays in the CLI.
+    """
+    board = shutil.which(BOARD_PROGRAM)
+    if board is None:
+        raise Refusal(BOARD_INSTALL_HINT)
+    args = [*(['--view', view] if view else []), *(['--once'] if once else []), *(['--json'] if as_json else [])]
+    open_board(board, args)
+
+
 @app.callback(invoke_without_command=True)
 def main(
     ctx: typer.Context,
@@ -433,6 +505,8 @@ def main(
     ] = None,
 ) -> None:
     """[bold]dectl[/bold] — data engineering control for AWS pipelines.
+
+    Bare [bold]dectl[/bold] opens [bold]dectl tui[/bold], the board, on a terminal, and prints this help anywhere else.
 
     Commands follow the shape: [bold]dectl PIPELINE RESOURCE ALIAS VERB [OPTIONS][/bold] — the
     verb comes last, so a deploy → run → logs loop on one resource changes only the final word.
@@ -462,11 +536,16 @@ def main(
 
         notify(update_config())
     if ctx.invoked_subcommand is None:
+        board = shutil.which(BOARD_PROGRAM)
+        if board and on_a_terminal():
+            open_board(board, [])
         print_environment_banner()
         if (failure := loaded_config().error) is not None:
             report_config_error(failure)
             stderr_console.print('pipeline commands are absent from the help below until it loads')
         print(ctx.get_help())
+        if board is None and on_a_terminal():
+            stderr_console.print(BOARD_INSTALL_HINT, markup=False, soft_wrap=True)
 
 
 @app.command(
@@ -519,10 +598,18 @@ def show_env(
 
     # Every field of `Defaults` beside the environment, derived from the model so a field added
     # to it reaches this without an edit. The environment is the resolved one rather than the
-    # file's, and its source is the fact only this document carries.
+    # file's, and its source is the fact only this document carries. The file's own is
+    # `default_environment`, so a reader under --env can tell it is away from the default.
     config = require_config(())
     resolved = {field: getattr(config.defaults, field) for field in Defaults.model_fields if field != 'environment'}
-    emit_json({'environment': active_environment.name, 'source': active_environment.source, **resolved})
+    emit_json(
+        {
+            'environment': active_environment.name,
+            'source': active_environment.source,
+            'default_environment': config.defaults.environment,
+            **resolved,
+        }
+    )
 
 
 @app.command(
@@ -541,7 +628,7 @@ def list_all(
     config = require_config(None)
 
     if as_json:
-        emit_json(list(starmap(pipeline_to_dict, config.pipelines.items())))
+        emit_json([pipeline_to_dict(name, p, config) for name, p in config.pipelines.items()])
         return
     for name, p in config.pipelines.items():
         render_pipeline(name, p)

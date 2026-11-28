@@ -1,3 +1,4 @@
+import itertools
 import json
 import os
 import re
@@ -210,8 +211,10 @@ def test_env_json_carries_every_default_the_human_view_shows(monkeypatch, tmp_pa
     assert published == {
         'environment': 'prod',
         'source': '--env',
+        'default_environment': 'dev',
         'account_id': '123456789012',
         'region': 'us-east-2',
+        'environments': None,
         'aws_profile': 'data-eng',
     }
     assert set(Defaults.model_fields) - {'environment'} <= set(published)
@@ -298,7 +301,9 @@ def reference_grammar(lines: list[str]) -> dict[str, frozenset[str]]:
                 continue
             if words[0] in REFERENCE_GROUPS and len(words) > 1:
                 group = words.pop(0)
-            path = f'{group} {words[0]}' if group else words[0]
+            # A verb is its leading lowercase words, so `payloads list` reads as one.
+            verb = ' '.join(itertools.takewhile(str.islower, words)) or words[0]
+            path = f'{group} {verb}' if group else verb
             grammar[path] = frozenset(re.findall(r'--[a-z][a-z-]*', segment))
     return grammar
 
@@ -399,3 +404,69 @@ def test_a_zero_limit_is_answered_without_reaching_aws(monkeypatch):
 class RefusingSession:
     def client(self, _name: str) -> RefusingClient:
         return RefusingClient()
+
+
+THIS_DECTL = '/opt/dectl/bin/dectl'
+
+
+def place_board(monkeypatch, tmp_path, *, installed: bool, terminal: bool) -> list[tuple[list[str], str | None]]:
+    """A dectl-tui on PATH when installed, and the argv and DECTL_ENV each exec into it would have run."""
+    bin_dir = tmp_path / 'bin'
+    bin_dir.mkdir()
+    if installed:
+        board = bin_dir / 'dectl-tui'
+        board.write_text('#!/bin/sh\n')
+        board.chmod(0o755)
+    monkeypatch.setenv('PATH', str(bin_dir))
+    monkeypatch.delenv('DECTL_ENV', raising=False)
+    monkeypatch.setattr('dectl.config.CONFIG_PATH', tmp_path / 'config.yaml')
+    monkeypatch.setattr('dectl.main.on_a_terminal', lambda: terminal)
+    monkeypatch.setattr('pyselfupdate.notify', lambda _config: None)
+    monkeypatch.setattr('dectl.main.own_program', lambda: THIS_DECTL)
+    execs: list[tuple[list[str], str | None]] = []
+
+    def execv(path: str, argv: list[str]) -> None:
+        execs.append((argv[1:], os.environ.get('DECTL_ENV')))
+        raise SystemExit(0)
+
+    monkeypatch.setattr('dectl.main.os.execv', execv)
+    return execs
+
+
+@pytest.mark.parametrize(
+    ('argv', 'environ', 'handed', 'inherited'),
+    [
+        ([], {}, [], None),
+        (['--env', 'prod'], {}, ['--env', 'prod'], None),
+        ([], {'DECTL_ENV': 'prod'}, [], 'prod'),
+        (['--no-input', 'tui', '--view', 'resources'], {}, ['--no-input', '--view', 'resources'], None),
+    ],
+    ids=['config-default', 'env-flag', 'DECTL_ENV', 'tui-no-input'],
+)
+def test_the_root_env_and_no_input_reach_the_board(monkeypatch, tmp_path, argv, environ, handed, inherited):
+    # A config default passed as --env would make every child the board runs warn on its stderr.
+    # DECTL_ENV stays a variable, so the board's rows still name it as the environment's source.
+    execs = place_board(monkeypatch, tmp_path, installed=True, terminal=True)
+
+    result = runner.invoke(app, argv, env=environ)
+
+    assert result.exit_code == 0, result.stderr
+    assert execs == [(['--dectl', THIS_DECTL, *handed], inherited)]
+
+
+@pytest.mark.parametrize(
+    ('installed', 'terminal', 'opens', 'hint'),
+    [(True, True, True, False), (True, False, False, False), (False, True, False, True), (False, False, False, False)],
+    ids=['terminal', 'piped', 'no-board', 'no-board-piped'],
+)
+def test_bare_dectl_opens_the_board_on_a_terminal_and_prints_help_and_a_hint_without(
+    monkeypatch, tmp_path, installed, terminal, opens, hint
+):
+    execs = place_board(monkeypatch, tmp_path, installed=installed, terminal=terminal)
+
+    result = runner.invoke(app, [])
+
+    assert result.exit_code == 0
+    assert execs == ([(['--dectl', THIS_DECTL], None)] if opens else [])
+    assert ('Usage:' in result.stdout) is not opens
+    assert (dectl.main.BOARD_INSTALL_HINT in result.stderr) is hint

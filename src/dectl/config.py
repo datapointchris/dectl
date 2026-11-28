@@ -71,7 +71,7 @@ PIPELINE_SUFFIX = '.yaml'
 # A file in pipelines/ with one of these, in any case, is meant as a pipeline. Anything else is skipped.
 MISNAMED_PIPELINE_SUFFIXES = frozenset({'.yaml', '.yml'})
 # The root's own commands, which hide a pipeline of the same name. A test holds this equal to the tree.
-GLOBAL_COMMAND_NAMES = frozenset({'config', 'env', 'list', 'reference', 'search', 'update'})
+GLOBAL_COMMAND_NAMES = frozenset({'config', 'env', 'list', 'reference', 'search', 'tui', 'update'})
 
 TEMPLATE_CONFIG = """\
 # Each pipeline is its own file beside this one, pipelines/<name>.yaml, and the file's name is
@@ -102,6 +102,9 @@ defaults:
   # Default environment when neither --env nor DECTL_ENV is given. The {env} token in any
   # name below is replaced with the active environment (dev/staging/prod/...).
   environment: dev
+  # The environments the board's E key offers, which `dectl env --json` prints. Left out, E
+  # takes an environment typed on one line. When given, it holds `environment` above.
+  environments: [dev, prod]
   aws_profile: ""
 
 # The Jenkins dectl reaches for `jenkins`. Both this block and a pipeline file's own `jenkins`
@@ -300,7 +303,16 @@ class Defaults(StrictModel):
     account_id: str
     region: str = 'us-east-2'
     environment: str = 'dev'
+    # The environments a reader switches between, in the order offered. None declares no list.
+    environments: list[str] | None = None
     aws_profile: str = ''
+
+    @model_validator(mode='after')
+    def default_environment_is_listed(self) -> 'Defaults':
+        # A list leaving out the default would offer no way back to it.
+        if self.environments is not None and self.environment not in self.environments:
+            raise ValueError(f'environments {self.environments} leaves out environment {self.environment!r}')
+        return self
 
 
 class JenkinsConfig(StrictModel):

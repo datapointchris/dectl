@@ -1,4 +1,5 @@
 import copy
+import datetime as dt
 from pathlib import Path
 from typing import Any
 
@@ -330,6 +331,13 @@ class FakeRunGlueClient:
         self.get_run_calls += 1
         state = self.states[min(self.get_run_calls - 1, len(self.states) - 1)]
         return {'JobRun': {'JobRunState': state}}
+
+    def get_job_runs(self, JobName, MaxResults):
+        # Newest first, as Glue answers. A running job has no CompletedOn.
+        started = dt.datetime(2026, 11, 28, 14, 12, tzinfo=dt.UTC)
+        runs = [{'Id': 'jr_running', 'JobRunState': 'RUNNING', 'StartedOn': started}]
+        runs.append({'Id': 'jr_done', 'JobRunState': 'SUCCEEDED', 'StartedOn': started, 'CompletedOn': started + dt.timedelta(minutes=7)})
+        return {'JobRuns': runs[:MaxResults]}
 
 
 class FakeRunSession:

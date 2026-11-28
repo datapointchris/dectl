@@ -21,6 +21,7 @@ from dectl.output import error
 from dectl.output import info
 from dectl.output import success
 from dectl.prompt import confirm_or_exit
+from dectl.run_outcome import run_fields
 from dectl.session import make_session
 from dectl.values import join_key
 from dectl.values import join_uri
@@ -636,6 +637,7 @@ def make_glue_job_app(
                     {
                         'id': r.get('Id'),
                         'state': r.get('JobRunState'),
+                        **run_fields(r.get('JobRunState'), finished=TERMINAL_RUN_STATES, failed=FAILED_RUN_STATES),
                         'started': r.get('StartedOn'),
                         'completed': r.get('CompletedOn'),
                     }

@@ -1,0 +1,350 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:dectl:list:v1",
+  "title": "dectl list --json and dectl PIPELINE list --json",
+  "description": "Each resource by its alias and the AWS name behind it under the active environment. The root list prints every pipeline as an array, and a pipeline's list prints its one object.",
+  "oneOf": [
+    {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/pipeline"
+      }
+    },
+    {
+      "$ref": "#/definitions/pipeline"
+    }
+  ],
+  "definitions": {
+    "pipeline": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pipeline",
+        "resolve_paths_from",
+        "glue",
+        "lambda",
+        "sfn",
+        "s3",
+        "iceberg",
+        "jenkins",
+        "monitor",
+        "resources"
+      ],
+      "properties": {
+        "pipeline": {
+          "type": "string"
+        },
+        "resources": {
+          "type": "array",
+          "description": "Every resource with a command, in dectl's display order. The verbs are read off the command tree, so a reader learns from here what a resource can do.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "alias",
+              "aws_name",
+              "code",
+              "identifier",
+              "verbs",
+              "actions"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "description": "The resource command's word, such as glue or sfn."
+              },
+              "alias": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The config's key for it. Null for a kind held without aliases, such as jenkins."
+              },
+              "aws_name": {
+                "type": "string",
+                "description": "Its name in AWS, or its job path in Jenkins, under the active environment."
+              },
+              "code": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The code it runs: a Glue job's script URIs, a Lambda's source directory, or a state machine's definition file. Empty for a kind that runs none."
+              },
+              "identifier": {
+                "type": "string",
+                "description": "What a person pastes elsewhere: its ARN where dectl knows one, a bucket's s3:// URI, or else its AWS name."
+              },
+              "verbs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "dectl's own verbs under it, sorted, such as deploy, logs, plan and run."
+              },
+              "actions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The commands the config names under it, such as a Jenkins job's actions. Each one writes."
+              }
+            }
+          }
+        },
+        "resolve_paths_from": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path",
+            "declared"
+          ],
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "declared": {
+              "type": "boolean"
+            }
+          }
+        },
+        "glue": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "script_bucket",
+              "script_prefix",
+              "scripts",
+              "script_uris",
+              "managed",
+              "paths"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "script_bucket": {
+                "type": "string"
+              },
+              "script_prefix": {
+                "type": "string"
+              },
+              "scripts": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "script_uris": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "managed": {
+                "type": "object",
+                "description": "The job-definition fields this config decides, by config key. A key left out stays Terraform's."
+              },
+              "paths": {
+                "type": "object",
+                "description": "Each config key naming a local file, with the resolved path of each file it names.",
+                "additionalProperties": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "description": "Each glue job by alias."
+        },
+        "lambda": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "durable",
+              "source_dir",
+              "paths"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "durable": {
+                "type": "boolean",
+                "description": "A durable function, whose runs are executions."
+              },
+              "source_dir": {
+                "type": "string"
+              },
+              "paths": {
+                "type": "object",
+                "description": "Each config key naming a local file, with the resolved path of each file it names.",
+                "additionalProperties": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "sfn": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "log_group",
+              "definition_file",
+              "definition_substitutions",
+              "live_alias",
+              "paths"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "log_group": {
+                "type": "string"
+              },
+              "definition_file": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Null for a machine dectl cannot plan or deploy."
+              },
+              "definition_substitutions": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "live_alias": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "paths": {
+                "type": "object",
+                "description": "Each config key naming a local file, with the resolved path of each file it names.",
+                "additionalProperties": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "s3": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "bucket"
+            ],
+            "properties": {
+              "bucket": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "iceberg": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "database",
+              "table",
+              "paths"
+            ],
+            "properties": {
+              "database": {
+                "type": "string"
+              },
+              "table": {
+                "type": "string"
+              },
+              "paths": {
+                "type": "object",
+                "description": "Each config key naming a local file, with the resolved path of each file it names.",
+                "additionalProperties": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "jenkins": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "job_path",
+                "actions"
+              ],
+              "properties": {
+                "job_path": {
+                  "type": "string"
+                },
+                "actions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          ],
+          "description": "The pipeline's Jenkins job, or null. Its commands exist only where config.yaml names a server too."
+        },
+        "monitor": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "lambdas",
+            "step_functions"
+          ],
+          "properties": {
+            "lambdas": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "step_functions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:dectl:iceberg-history:v1",
+  "title": "dectl PIPELINE iceberg ALIAS history --json",
+  "description": "The snapshot log, oldest first. An entry no longer an ancestor of the current snapshot is a commit a rollback left behind.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "timestamp",
+      "snapshot_id",
+      "operation",
+      "is_current_ancestor"
+    ],
+    "properties": {
+      "timestamp": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Python's str() of a timezone-aware datetime, such as 2026-11-28 09:12:00.123000+00:00. Null where the service gave none."
+      },
+      "snapshot_id": {
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "operation": {
+        "type": "string"
+      },
+      "is_current_ancestor": {
+        "type": "boolean"
+      }
+    }
+  }
+}

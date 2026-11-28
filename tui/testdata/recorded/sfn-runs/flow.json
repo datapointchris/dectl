@@ -1,0 +1,11 @@
+[
+  {
+    "name": "nightly-2026-11-28",
+    "status": "FAILED",
+    "finished": true,
+    "outcome": "failed",
+    "started": "2026-11-28 05:00:00.511000+00:00",
+    "stopped": "2026-11-28 05:03:12.002000+00:00",
+    "arn": "arn:aws:states:us-east-2:123456789012:execution:acme-dev-sales-flow:nightly-2026-11-28"
+  }
+]

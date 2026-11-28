@@ -1,0 +1,12 @@
+[
+  {
+    "name": "order-1842",
+    "status": "SUCCEEDED",
+    "finished": true,
+    "outcome": "succeeded",
+    "version": "7",
+    "started": "2026-11-28 13:55:00+00:00",
+    "ended": "2026-11-28 13:58:41+00:00",
+    "arn": "arn:aws:lambda:us-east-2:123456789012:function:acme-dev-sales-workflow:7/durable-execution/order-1842/1c9e"
+  }
+]

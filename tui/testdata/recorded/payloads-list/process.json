@@ -1,0 +1,10 @@
+[
+  {
+    "name": "nightly-backfill",
+    "path": "/srv/dectl-config/payloads/sales/lambda/process/nightly-backfill.json"
+  },
+  {
+    "name": "one-customer",
+    "path": "/srv/dectl-config/payloads/sales/lambda/process/one-customer.json"
+  }
+]
