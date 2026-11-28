@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Installs the tools the release runs, each at a pinned version and SHA-256.
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage: install-tools <directory> <tool>...
+
+Downloads each tool's linux/amd64 release into <directory>, checks it against
+the SHA-256 pinned here, and leaves an executable named for the tool. The
+tools are the names that pin below takes.
+
+A bump edits a tool's version and its SHA-256 together.
+EOF
+}
+
+die() {
+  printf 'install-tools: %s\n' "$*" >&2
+  exit 1
+}
+
+if [ $# -lt 2 ]; then
+  usage >&2
+  exit 2
+fi
+directory=$1
+shift
+
+# Sets version, sha256, url, and member: the file to take from the tarball.
+pin() {
+  case $1 in
+    svu)
+      version=3.4.1
+      sha256=7ee8c91998c15109130638dc661a912d5f426e2f8642f6f6c04e6502be920770
+      url=https://github.com/caarlos0/svu/releases/download/v$version/svu_${version}_linux_amd64.tar.gz
+      member=svu
+      ;;
+    *) die "no pin for $1" ;;
+  esac
+}
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$directory"
+for tool in "$@"; do
+  pin "$tool"
+  asset=$work/$tool.download
+  curl -fsSL --retry 3 -o "$asset" "$url"
+  printf '%s  %s\n' "$sha256" "$asset" | sha256sum -c --quiet - \
+    || die "$tool $version does not match its pinned SHA-256"
+  tar -xzf "$asset" -C "$work" "$member"
+  install -m 0755 "$work/$member" "$directory/$tool"
+  echo "installed $tool $version"
+done
