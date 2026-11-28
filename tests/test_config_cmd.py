@@ -1,5 +1,6 @@
 import json
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -59,7 +60,15 @@ def test_edit_opens_config_yaml_bare_and_a_pipeline_file_by_name(monkeypatch, tm
     monkeypatch.delenv('EDITOR', raising=False)
 
     invoked = []
-    monkeypatch.setattr('dectl.external_command.run', lambda cmd, *a, **k: invoked.append(cmd[-1]))
+
+    def save(cmd, *_args, **_kwargs):
+        # An editor that saves, so the stub it was handed is kept.
+        invoked.append(cmd[-1])
+        with Path(cmd[-1]).open('a') as edited:
+            edited.write('\n')
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr('dectl.external_command.run', save)
 
     bare = runner.invoke(config_app, ['edit'])
     named = runner.invoke(config_app, ['edit', 'orders'])
@@ -83,7 +92,12 @@ def test_edit_prefers_visual_over_editor(monkeypatch, tmp_path):
     monkeypatch.setenv('EDITOR', 'vi')
 
     invoked = []
-    monkeypatch.setattr('dectl.external_command.run', lambda cmd, *a, **k: invoked.append(cmd))
+
+    def run(cmd, *_args, **_kwargs):
+        invoked.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr('dectl.external_command.run', run)
 
     result = runner.invoke(config_app, ['edit'])
 

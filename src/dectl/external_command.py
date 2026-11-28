@@ -9,6 +9,7 @@ import os
 import shlex
 import shutil
 import subprocess
+from pathlib import Path
 
 from dectl.output import Refusal
 
@@ -35,3 +36,21 @@ def editor_argv() -> list[str]:
     if editor_bin is None:
         raise Refusal(f'editor not found on PATH: {parts[0]}')
     return [editor_bin, *parts[1:]]
+
+
+def edit_file(editor: list[str], path: Path, *, seeded: str | None = None) -> bool:
+    """Hand `path` to the editor, and say whether the file is still there afterwards.
+
+    `seeded` is the text written to a new `path` just before the handover. When the editor
+    saves nothing over it, the file is removed again, so an aborted edit leaves no new file. A save
+    counts when the file's time or its text moved, because a fast save can share the seed's
+    timestamp. An editor that exits non-zero is refused with its status."""
+    before = path.stat().st_mtime_ns
+    done = run([*editor, str(path)], capture=False)
+    untouched = path.exists() and path.stat().st_mtime_ns == before and path.read_text() == seeded
+    if seeded is not None and untouched:
+        path.unlink()
+    if done.returncode != 0:
+        left = f'{path} was removed, because this edit created it' if not path.exists() else f'{path} holds what the editor left'
+        raise Refusal(f'the editor exited {done.returncode}, so the edit may not have been saved', left)
+    return path.exists()

@@ -168,7 +168,7 @@ def config_edit(
             error(line)
         raise typer.Exit(1) from refused
 
-    path = CONFIG_PATH
+    path, seeded = CONFIG_PATH, None
     if pipeline is None and not CONFIG_PATH.exists():
         init_config()
         info(f'no config found — created the starter config in {CONFIG_PATH.parent}')
@@ -176,10 +176,17 @@ def config_edit(
         path = pipelines_dir() / f'{pipeline}{PIPELINE_SUFFIX}'
         if not path.exists():
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(PIPELINE_STUB.format(name=pipeline))
-            info(f'created {path}')
+            seeded = PIPELINE_STUB.format(name=pipeline)
+            path.write_text(seeded)
 
-    external_command.run([*editor, str(path)], capture=False)
+    try:
+        kept = external_command.edit_file(editor, path, seeded=seeded)
+    except Refusal as refused:
+        for line in refused.lines:
+            error(line)
+        raise typer.Exit(1) from refused
+    if seeded is not None:
+        info(f'created {path}' if kept else f'nothing was saved, so there is no pipeline {pipeline}')
 
 
 @config_app.command(

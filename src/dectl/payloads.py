@@ -4,6 +4,7 @@ A named payload is plain JSON at `payloads/<pipeline>/<kind>/<alias>/<name>.json
 config.yaml. It is shared across environments, so nothing in it is substituted: a JSON body is
 full of braces, and `{env}` substitution would refuse ordinary payloads."""
 
+import json
 import sys
 from pathlib import Path
 from typing import NamedTuple
@@ -41,6 +42,16 @@ def named_payloads(directory: Path) -> list[NamedPayload]:
     return [NamedPayload(path.stem, path) for path in sorted(directory.glob(f'*{PAYLOAD_SUFFIX}')) if not path.name.startswith('.')]
 
 
+def read_named_payload(path: Path) -> str:
+    """The named payload's text, refusing one that is not JSON, since a run would send it as written."""
+    text = path.read_text()
+    try:
+        json.loads(text)
+    except json.JSONDecodeError as fault:
+        raise Refusal(f'{path} is not JSON: {fault}', f'"payloads edit {path.stem}" opens it') from fault
+    return text
+
+
 def named_payload_path(directory: Path, name: str) -> Path:
     """The file holding the payload `name`, refusing a name that is no file name or names no payload."""
     if fault := payload_name_fault(name):
@@ -64,7 +75,7 @@ def read_payload(payload_file: str | None, payload_name: str | None = None, dire
     if payload_name:
         if directory is None:
             raise Refusal('--payload needs a resource whose named payloads are known')
-        return named_payload_path(directory, payload_name).read_text()
+        return read_named_payload(named_payload_path(directory, payload_name))
     if not payload_file:
         return '{}'
     if payload_file == '-':

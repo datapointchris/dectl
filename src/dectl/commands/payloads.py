@@ -9,6 +9,7 @@ from dectl.output import info
 from dectl.payloads import named_payloads
 from dectl.payloads import payload_name_fault
 from dectl.payloads import payloads_dir
+from dectl.payloads import read_named_payload
 
 
 def make_payloads_app(pipeline_name: str, kind: str, alias: str) -> typer.Typer:
@@ -62,10 +63,15 @@ def make_payloads_app(pipeline_name: str, kind: str, alias: str) -> typer.Typer:
             raise Refusal(fault)
         editor = external_command.editor_argv()
         path = directory() / f'{name}.json'
+        seeded = None
         if not path.exists():
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text('{}\n')
-            info(f'created {path}')
-        external_command.run([*editor, str(path)], capture=False)
+            seeded = '{}\n'
+            path.write_text(seeded)
+        if not external_command.edit_file(editor, path, seeded=seeded):
+            info(f'nothing was saved, so there is no payload {name}')
+            return
+        read_named_payload(path)
+        info(f'{"created" if seeded is not None else "saved"} {path}')
 
     return payloads_app
