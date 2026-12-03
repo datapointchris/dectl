@@ -3,6 +3,8 @@ import json
 import os
 import shutil
 import sys
+from collections.abc import Callable
+from collections.abc import Iterable
 from difflib import get_close_matches
 from typing import TYPE_CHECKING
 from typing import Annotated
@@ -286,6 +288,14 @@ class PipelineGroup(TyperGroup):
         return super().get_command(ctx, cmd_name)
 
 
+def first_alias(pipelines: dict[str, PipelineConfig], aliases: Callable[[PipelineConfig], Iterable[str]]) -> tuple[str, str] | None:
+    """The first pipeline, in config order, where `aliases` names an alias, with that alias."""
+    for name, pipeline in pipelines.items():
+        for alias in aliases(pipeline):
+            return name, alias
+    return None
+
+
 def root_examples(pipelines: dict[str, PipelineConfig]) -> str:
     """The root screen's examples, spelled with the attached pipelines' own names so each runs as typed."""
     if not pipelines:
@@ -293,13 +303,11 @@ def root_examples(pipelines: dict[str, PipelineConfig]) -> str:
             'Examples:\n\ndectl config init — write a starting config that shows every option\n\ndectl reference — the full command grammar'
         )
     lines = [f'dectl {next(iter(pipelines))} list — the aliases this pipeline takes, and the AWS names behind them']
-    job = next(((name, alias) for name, pipeline in pipelines.items() for alias in pipeline.glue_jobs), None)
+    job = first_alias(pipelines, lambda pipeline: pipeline.glue_jobs)
     if job:
         lines.append(f'dectl {job[0]} glue {job[1]} deploy — upload the script, confirming any change to the job first')
         lines.append(f'dectl {job[0]} glue {job[1]} run --follow — start the job and tail it until it ends')
-    function = next(
-        ((name, alias) for name, pipeline in pipelines.items() for alias, fn in pipeline.lambdas.items() if fn.live_alias), None
-    )
+    function = first_alias(pipelines, lambda pipeline: [alias for alias, fn in pipeline.lambdas.items() if fn.live_alias])
     if function:
         lines.append(f'dectl {function[0]} lambda {function[1]} deploy --publish — deploy, then move the live alias')
     monitored = next((name for name, pipeline in pipelines.items() if pipeline.monitor.selected_aliases()), None)

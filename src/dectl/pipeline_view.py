@@ -116,7 +116,8 @@ def render_pipeline(name: str, pipeline: PipelineConfig) -> None:
             # The resolved path of every field this resource declares, named by its config key.
             # The reader is asking which file a deploy would send, and the config string does
             # not answer that.
-            lines.extend(f'    {field}: {path}' for field, paths in kind_paths.get(row.alias, {}).items() for path in paths)
+            for field, paths in kind_paths.get(row.alias, {}).items():
+                lines.extend(f'    {field}: {path}' for path in paths)
     # Aliases into the rows above rather than AWS names, so nothing here is substituted.
     monitored = pipeline.monitor.selected_aliases()
     if monitored:

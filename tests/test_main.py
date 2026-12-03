@@ -314,7 +314,8 @@ def command_surface(command, path: tuple[str, ...] | None = None) -> dict[str, f
     here = () if path is None else (*path, command.name)
     children = getattr(command, 'commands', None)
     if children is None:
-        options = {opt for param in command.params for opt in getattr(param, 'opts', ()) if opt.startswith('--')}
+        opts = itertools.chain.from_iterable(getattr(param, 'opts', ()) for param in command.params)
+        options = {opt for opt in opts if opt.startswith('--')}
         return {' '.join(here): frozenset(options - {'--help'})}
     surface: dict[str, frozenset[str]] = {}
     for child in children.values():
