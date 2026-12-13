@@ -1,0 +1,12 @@
+# gitleaks reads this beside its default rules.
+[extend]
+useDefault = true
+
+# The picker's keys, a run of keyboard keys that the generic key rule reads as
+# a key. Only that line passes, so the rest of the file is still scanned.
+[[allowlists]]
+description = "The board's picker keys"
+condition = "AND"
+paths = ['''^tui/board/keys\.go$''']
+regexTarget = "line"
+regexes = ['''payloadKeys = "''']
