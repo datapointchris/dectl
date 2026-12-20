@@ -19,6 +19,7 @@ from dectl.output import console
 from dectl.output import emit_document
 from dectl.output import error
 from dectl.output import info
+from dectl.output import literal_markup
 from dectl.output import success
 from dectl.prompt import confirm_or_exit
 from dectl.run_outcome import run_fields
@@ -291,7 +292,7 @@ def render_job_changes(job_name: str, changes: list[tuple[str, str, str]]) -> No
     table.add_column('current', style='red')
     table.add_column('after deploy', style='green')
     for field, old_value, new_value in changes:
-        table.add_row(field, old_value, new_value)
+        table.add_row(literal_markup(field), literal_markup(old_value), literal_markup(new_value))
     console.print(table)
 
 

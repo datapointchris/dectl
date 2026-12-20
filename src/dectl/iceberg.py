@@ -21,13 +21,13 @@ from functools import cached_property
 from typing import Any
 
 from botocore.exceptions import ClientError
-from rich.markup import escape
 from rich.table import Table
 
 from dectl.output import Refusal
 from dectl.output import console
 from dectl.output import format_duration
 from dectl.output import info
+from dectl.output import literal_markup
 from dectl.values import s3_uri
 
 # Glue table parameters that mark a catalog entry as Iceberg and point at its metadata file.
@@ -147,7 +147,7 @@ def locate_metadata(glue_client, database: str, table: str) -> str:
     parameters = glue_table.get('Parameters') or {}
     table_type = parameters.get(TABLE_TYPE_KEY, '')
     if table_type.lower() != ICEBERG_TABLE_TYPE:
-        found = f'its {TABLE_TYPE_KEY} is {escape(table_type)}' if table_type else f'it carries no {TABLE_TYPE_KEY} parameter'
+        found = f'its {TABLE_TYPE_KEY} is {literal_markup(table_type)}' if table_type else f'it carries no {TABLE_TYPE_KEY} parameter'
         raise Refusal(
             f'{database}.{table} is not an Iceberg table — {found}',
             '  dectl reads Iceberg state from the table metadata file, which a plain Glue table does not have',
@@ -168,7 +168,7 @@ def read_metadata_object(s3_client, location: str, database: str, table: str) ->
     A gzipped metadata file is a table property rather than an exception, so the codec is taken
     from the key the catalog gave us."""
     if not location.startswith('s3://'):
-        raise Refusal(f'{database}.{table} points its {METADATA_LOCATION_KEY} at {escape(location)}, which is not an S3 URI')
+        raise Refusal(f'{database}.{table} points its {METADATA_LOCATION_KEY} at {literal_markup(location)}, which is not an S3 URI')
 
     bucket, key = parse_s3_uri(location)
     try:
@@ -218,7 +218,7 @@ def colored_operation_name(name: str) -> str:
     if not name:
         return ''
     color = OPERATION_COLORS.get(name, 'white')
-    return f'[{color}]{escape(name)}[/{color}]'
+    return f'[{color}]{literal_markup(name)}[/{color}]'
 
 
 def colored_operation(snapshot: dict) -> str:
@@ -352,16 +352,16 @@ def current_snapshot(metadata: TableMetadata) -> dict:
 def snapshot_by_ref(metadata: TableMetadata, name: str) -> dict:
     ref = metadata.refs.get(name)
     if ref is None:
-        known_refs = [f'  refs: {", ".join(escape(known) for known in sorted(metadata.refs))}'] if metadata.refs else []
+        known_refs = [f'  refs: {", ".join(literal_markup(known) for known in sorted(metadata.refs))}'] if metadata.refs else []
         raise Refusal(
-            f'no branch or tag named {escape(name)} on this table',
+            f'no branch or tag named {literal_markup(name)} on this table',
             *known_refs,
             '  a snapshot id, or a unique tail of one, resolves here too',
         )
     found = metadata.by_id(ref.get('snapshot-id'))
     if found is None:
         raise Refusal(
-            f'{escape(name)} points at snapshot {ref.get("snapshot-id")}, which is not in this metadata file',
+            f'{literal_markup(name)} points at snapshot {ref.get("snapshot-id")}, which is not in this metadata file',
             '  the snapshot it names has been expired, so nothing about it can be read',
         )
     return found
@@ -464,7 +464,7 @@ def render_snapshots_table(alias: str, metadata: TableMetadata, snapshots: list[
             churn,
             format_count(summary_int(snapshot, TOTAL_RECORDS)),
             format_count(summary_int(snapshot, TOTAL_DATA_FILES)),
-            ', '.join(escape(name) for name in refs_pointing_at(metadata, snapshot)),
+            ', '.join(literal_markup(name) for name in refs_pointing_at(metadata, snapshot)),
         )
     console.print(table)
 
@@ -552,12 +552,12 @@ def render_branches_table(alias: str, rows: list[dict]) -> None:
     for row in rows:
         moment = row['timestamp']
         table.add_row(
-            escape(row['name']),
-            escape(row['type']),
+            literal_markup(row['name']),
+            literal_markup(row['type']),
             str(row['snapshot_id'] or ''),
             moment.isoformat() if moment else '',
             'yes' if row['is_current'] else '',
-            escape(row['retention']),
+            literal_markup(row['retention']),
         )
     console.print(table)
 

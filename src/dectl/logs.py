@@ -4,12 +4,13 @@ import re
 import time
 
 from botocore.exceptions import ClientError
-from rich.markup import escape
 from rich.padding import Padding
 from rich.syntax import Syntax
 
 from dectl.output import console
 from dectl.output import info
+from dectl.output import literal_markup
+from dectl.output import strip_control_sequences
 
 GLUE_OUTPUT_LOG_GROUP = '/aws-glue/python-jobs/output'
 GLUE_ERROR_LOG_GROUP = '/aws-glue/python-jobs/error'
@@ -107,10 +108,10 @@ def render_event(message: str, prefix: str, hide_keys: frozenset[str]) -> None:
     try:
         data = json.loads(text)
     except (json.JSONDecodeError, ValueError):
-        console.print(f'{prefix}{escape(text)}')
+        console.print(f'{prefix}{literal_markup(text)}')
         return
     if not isinstance(data, dict):
-        console.print(f'{prefix}{escape(text)}')
+        console.print(f'{prefix}{literal_markup(text)}')
         return
 
     timestamp = first_value(data, TIMESTAMP_KEYS)
@@ -121,14 +122,14 @@ def render_event(message: str, prefix: str, hide_keys: frozenset[str]) -> None:
 
     header_parts = []
     if timestamp:
-        header_parts.append(f'[cyan]{escape(timestamp)}[/cyan]')
+        header_parts.append(f'[cyan]{literal_markup(timestamp)}[/cyan]')
     if level:
-        header_parts.append(f'[bold {level_color}]{escape(level)}[/bold {level_color}]')
+        header_parts.append(f'[bold {level_color}]{literal_markup(level)}[/bold {level_color}]')
     if tag:
-        header_parts.append(f'[magenta]{escape(tag)}[/magenta]')
+        header_parts.append(f'[magenta]{literal_markup(tag)}[/magenta]')
     if body:
-        header_parts.append(escape(body))
-    console.print(f'{prefix}{" ".join(header_parts)}' if header_parts else f'{prefix}{escape(text)}')
+        header_parts.append(literal_markup(body))
+    console.print(f'{prefix}{" ".join(header_parts)}' if header_parts else f'{prefix}{literal_markup(text)}')
 
     # Hang the expanded fields under the header rather than at column 0, so a prefixed
     # record reads as one block instead of a labeled line followed by orphans.
@@ -139,10 +140,10 @@ def render_event(message: str, prefix: str, hide_keys: frozenset[str]) -> None:
         if key in HEADER_KEYS or key in tagged_keys or key in hide_keys:
             continue
         if key.lower() in TRACEBACK_KEYS and isinstance(value, str) and value.strip():
-            frames = Syntax(value, 'pytb', theme='ansi_dark', word_wrap=True)
+            frames = Syntax(strip_control_sequences(value), 'pytb', theme='ansi_dark', word_wrap=True)
             console.print(Padding(frames, (0, 0, 0, indent_width)))
         else:
-            console.print(f'{indent}  [bold]{escape(key)}[/bold]: {escape(str(value))}')
+            console.print(f'{indent}  [bold]{literal_markup(key)}[/bold]: {literal_markup(str(value))}')
 
 
 # Execution-history event types that mean the state machine run is over, so tailing can stop.
@@ -179,15 +180,15 @@ def render_history_event(event: dict) -> None:
         color = 'white'
 
     label = details.get('name') or details.get('resource') or ''
-    header = [f'[cyan]{escape(stamp)}[/cyan]', f'[bold {color}]{escape(event_type)}[/bold {color}]']
+    header = [f'[cyan]{literal_markup(stamp)}[/cyan]', f'[bold {color}]{literal_markup(event_type)}[/bold {color}]']
     if label:
-        header.append(escape(label))
+        header.append(literal_markup(label))
     console.print(' '.join(header))
 
     if details.get('error'):
-        console.print(f'  [bold red]error[/bold red]: {escape(str(details["error"]))}')
+        console.print(f'  [bold red]error[/bold red]: {literal_markup(str(details["error"]))}')
     if details.get('cause'):
-        console.print(f'  [bold red]cause[/bold red]: {escape(str(details["cause"]))}')
+        console.print(f'  [bold red]cause[/bold red]: {literal_markup(str(details["cause"]))}')
 
 
 def execution_events_after(sfn_client, execution_arn: str, newest_shown: int) -> list[dict]:

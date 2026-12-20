@@ -16,6 +16,7 @@ from dectl.logs import tail_glue_run
 from dectl.logs import tail_lambda_logs
 from dectl.logs import tail_log_groups
 from dectl.output import console
+from dectl.output import strip_control_sequences
 from tests.conftest import FakeCloudWatchLogs
 from tests.conftest import history_page
 from tests.conftest import log_event
@@ -66,6 +67,12 @@ def capture_history_event(event: dict) -> str:
 def test_render_event_does_not_interpret_brackets_as_markup():
     output = capture_event('processing [batch 1] of items')
     assert '[batch 1]' in output
+
+
+def test_remote_text_keeps_its_lines_and_loses_every_terminal_control():
+    text = 'a\x1b]52;c;cHduZWQ=\x07b\x1b]0;title\x1b\\c\x1b[2J\x1b[31md\x9b1Ae\x1b(Bf\x07\r\x00\x85\tg\nh'
+
+    assert strip_control_sequences(text) == 'abcdef\tg\nh'
 
 
 def test_render_event_lifts_json_fields_into_header():

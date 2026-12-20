@@ -11,7 +11,6 @@ import typer
 import yaml
 from botocore.exceptions import BotoCoreError
 from botocore.exceptions import ClientError
-from rich.markup import escape
 from rich.table import Table
 from rich.text import Text
 
@@ -36,6 +35,7 @@ from dectl.output import console
 from dectl.output import emit_document
 from dectl.output import error
 from dectl.output import info
+from dectl.output import literal_markup
 from dectl.output import success
 from dectl.output import warn
 from dectl.payloads import payloads_dir
@@ -89,13 +89,13 @@ def refuse_template_problems(
     missing = any(problem.fault is TemplateFault.MISSING_SUBSTITUTION for problem in problems)
     live = live_definition_for_suggestions(config, arn) if missing else None
     suggestions = suggest_substitutions(template, sfn.definition_substitutions, live) if live else {}
-    error(escape(f'{source} cannot be rendered:'))
+    error(literal_markup(f'{source} cannot be rendered:'))
     for problem in problems:
-        error(escape(f'  line {problem.line}: {problem.fragment} {TEMPLATE_FAULT_WORDING[problem.fault]}'))
+        error(literal_markup(f'  line {problem.line}: {problem.fragment} {TEMPLATE_FAULT_WORDING[problem.fault]}'))
         suggestion = suggestions.get(problem.name)
         if suggestion:
-            error(escape(f'    the live definition holds {suggestion.value} at {suggestion.location}. As config:'))
-            error(escape(f'      {suggested_entry(problem.name, suggestion.value)}'))
+            error(literal_markup(f'    the live definition holds {suggestion.value} at {suggestion.location}. As config:'))
+            error(literal_markup(f'      {suggested_entry(problem.name, suggestion.value)}'))
     raise typer.Exit(1)
 
 
@@ -117,7 +117,7 @@ def parse_rendered(source: Path, text: str) -> Any:
     try:
         return json.loads(text)
     except json.JSONDecodeError as exc:
-        error(escape(f'{source} does not render to JSON: {exc.msg} at rendered line {exc.lineno}, column {exc.colno}'))
+        error(literal_markup(f'{source} does not render to JSON: {exc.msg} at rendered line {exc.lineno}, column {exc.colno}'))
         raise typer.Exit(1) from None
 
 
@@ -127,7 +127,7 @@ def describe_live_machine(client, sfn: StepFunctionConfig, arn: str) -> dict:
     except ClientError as exc:
         if exc.response['Error']['Code'] != 'StateMachineDoesNotExist':
             raise
-        error(escape(f'state machine {sfn.name} does not exist ({arn}). deploy replaces a definition and never creates a machine.'))
+        error(literal_markup(f'state machine {sfn.name} does not exist ({arn}). deploy replaces a definition and never creates a machine.'))
         raise typer.Exit(1) from None
 
 
@@ -146,7 +146,7 @@ def refuse_invalid_definition(client, definition: str, machine_type: str) -> Non
         return
     for diagnostic in response.get('diagnostics', []):
         location = diagnostic.get('location') or '(no location)'
-        line = escape(f'{diagnostic["severity"]} {diagnostic["code"]} at {location}: {diagnostic["message"]}')
+        line = literal_markup(f'{diagnostic["severity"]} {diagnostic["code"]} at {location}: {diagnostic["message"]}')
         if diagnostic['severity'] == 'ERROR':
             error(line)
         else:
@@ -162,7 +162,7 @@ def current_alias_routing(client, arn: str) -> list[dict]:
     except ClientError as exc:
         if exc.response['Error']['Code'] != 'ResourceNotFound':
             raise
-        error(escape(f'alias {arn} does not exist. Create it, or remove live_alias from the config.'))
+        error(literal_markup(f'alias {arn} does not exist. Create it, or remove live_alias from the config.'))
         raise typer.Exit(1) from None
 
 
@@ -457,7 +457,7 @@ def make_sfn_machine_app(
             started = execution.get('startDate')
             stopped = execution.get('stopDate')
             table.add_row(
-                execution['name'],
+                literal_markup(execution['name']),
                 f'[{color}]{status}[/{color}]',
                 started.isoformat() if started else '',
                 stopped.isoformat() if stopped else '',

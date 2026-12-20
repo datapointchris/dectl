@@ -1,13 +1,33 @@
 import json
+import re
 from typing import Any
 
 from rich.console import Console
+from rich.markup import escape
 
 console = Console()
 # Everything that is not data goes here: warnings, and every message a command refuses with.
 # stdout belongs to the answer, so a `--json` read piped into jq and an `s3 export` inside
 # eval "$(...)" both stay parseable on the path where the command fails.
 stderr_console = Console(stderr=True)
+
+# OSC up to its BEL or ST, CSI to its final byte, any other ESC sequence, then each C0 or C1 byte
+# but newline and tab. Rich drops only BEL, BS, VT, FF and CR, so a log line, build console or API
+# message printed as it arrived could set the clipboard, retitle the window or hide the lines
+# around it.
+CONTROL_SEQUENCE = re.compile(
+    r'\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]|\x1b[ -/]*[0-~]|[\x00-\x08\x0b-\x1f\x7f-\x9f]'
+)
+
+
+def strip_control_sequences(text: str) -> str:
+    """Text a command did not write, with nothing left in it that a terminal would act on."""
+    return CONTROL_SEQUENCE.sub('', text)
+
+
+def literal_markup(value: object) -> str:
+    """Remote or stored text as Rich markup that prints it as plain characters."""
+    return escape(strip_control_sequences(str(value)))
 
 
 def emit_json(data: Any) -> None:

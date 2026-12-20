@@ -16,7 +16,6 @@ import time
 from typing import Any
 
 from botocore.exceptions import ClientError
-from rich.markup import escape
 from rich.table import Table
 
 from dectl.config import LambdaConfig
@@ -29,6 +28,7 @@ from dectl.output import console
 # between two commands read in one session.
 from dectl.output import format_duration
 from dectl.output import info
+from dectl.output import literal_markup
 from dectl.run_outcome import run_fields
 
 EXECUTION_STATUS_COLORS = {
@@ -266,7 +266,7 @@ def render_executions_table(alias: str, scope: str, executions: list[dict]) -> N
     for execution in executions:
         started = execution.get('StartTimestamp')
         table.add_row(
-            execution.get('DurableExecutionName', ''),
+            literal_markup(execution.get('DurableExecutionName', '')),
             colored_status(execution.get('Status', '')),
             version_of(execution),
             started.isoformat() if started else '',
@@ -282,11 +282,11 @@ def render_error_payload(payload: dict, indent: str = '  ') -> None:
     line by line instead of being squashed back into a single field."""
     message = payload.get('ErrorMessage', '')
     error_type = payload.get('ErrorType', '')
-    console.print(f'{indent}[bold red]error[/bold red]: {escape(error_type)} {escape(message)}'.rstrip())
+    console.print(f'{indent}[bold red]error[/bold red]: {literal_markup(error_type)} {literal_markup(message)}'.rstrip())
     if payload.get('ErrorData'):
-        console.print(f'{indent}[bold]data[/bold]: {escape(str(payload["ErrorData"]))}')
+        console.print(f'{indent}[bold]data[/bold]: {literal_markup(str(payload["ErrorData"]))}')
     for frame in payload.get('StackTrace', []):
-        console.print(f'{indent}  {escape(str(frame))}')
+        console.print(f'{indent}  {literal_markup(str(frame))}')
 
 
 def event_color(event_type: str) -> str:
@@ -303,7 +303,7 @@ def event_color(event_type: str) -> str:
 def truncated_payload(body: dict) -> str:
     payload = body.get('Payload', '')
     suffix = ' [yellow](truncated)[/yellow]' if body.get('Truncated') else ''
-    return f'{escape(str(payload))}{suffix}'
+    return f'{literal_markup(str(payload))}{suffix}'
 
 
 def render_durable_event(event: dict) -> None:
@@ -326,9 +326,9 @@ def render_durable_event(event: dict) -> None:
             break
 
     color = event_color(event_type)
-    header = [f'[cyan]{escape(stamp)}[/cyan]', f'[bold {color}]{escape(event_type)}[/bold {color}]']
+    header = [f'[cyan]{literal_markup(stamp)}[/cyan]', f'[bold {color}]{literal_markup(event_type)}[/bold {color}]']
     if event.get('Name'):
-        header.append(escape(str(event['Name'])))
+        header.append(literal_markup(str(event['Name'])))
     console.print(' '.join(header))
 
     if isinstance(details.get('Error'), dict):
@@ -344,7 +344,7 @@ def render_durable_event(event: dict) -> None:
     if details.get('Duration') is not None:
         console.print(f'  [bold]wait[/bold]: {details["Duration"]}s')
     if details.get('FunctionName'):
-        console.print(f'  [bold]function[/bold]: {escape(str(details["FunctionName"]))}')
+        console.print(f'  [bold]function[/bold]: {literal_markup(str(details["FunctionName"]))}')
 
 
 def fetch_history(client, execution_arn: str, include_data: bool = True) -> list[dict]:

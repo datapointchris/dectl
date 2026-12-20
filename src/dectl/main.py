@@ -14,7 +14,6 @@ from typing import NoReturn
 import typer
 from botocore.exceptions import BotoCoreError
 from botocore.exceptions import ClientError
-from rich.markup import escape
 from typer.core import TyperGroup
 
 from dectl.commands.config_cmd import config_app
@@ -37,6 +36,7 @@ from dectl.output import console
 from dectl.output import emit_document
 from dectl.output import error
 from dectl.output import info
+from dectl.output import literal_markup
 from dectl.output import stderr_console
 from dectl.pipeline_view import pipeline_to_dict
 from dectl.pipeline_view import render_pipeline
@@ -150,7 +150,7 @@ class DectlGroup(TyperGroup):
                 error(line)
             raise typer.Exit(2 if exc.ambiguous else 1) from exc
         except (BotoCoreError, ClientError, JenkinsError) as exc:
-            error(escape(str(exc)))
+            error(literal_markup(exc))
             raise typer.Exit(1) from exc
 
 

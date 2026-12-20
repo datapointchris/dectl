@@ -14,6 +14,7 @@ from dectl.env import render_env_model
 from dectl.output import emit_document
 from dectl.output import error
 from dectl.output import info
+from dectl.output import strip_control_sequences
 from dectl.output import success
 
 if TYPE_CHECKING:
@@ -228,7 +229,8 @@ def make_jenkins_app(pipeline_name: str, pipeline: PipelineConfig, config: Dectl
         stream_console(resolved(), build, follow=follow)
 
     def strip_jenkins_noise(text: str) -> str:
-        text = re.sub(r'\x1b\[8m.*?\x1b\[0m', '', text)
+        # The hidden-text spans go whole before the strip, which would leave their contents behind.
+        text = strip_control_sequences(re.sub(r'\x1b\[8m.*?\x1b\[0m', '', text))
         lines = text.splitlines(keepends=True)
         return ''.join(line for line in lines if not line.strip().startswith('[Pipeline]'))
 
