@@ -287,9 +287,10 @@ caller can still catch a refusal, collect several, or write them into a `--json`
 mode, timeout, user agent) goes in `default_client_config` there. `make_session` sets it as the
 botocore session's default, which botocore merges under each client's own `Config`, so no call
 site sets one. Every program dectl starts on this
-machine, `mount-s3`, `umount` and the config editor, goes through `external_command.run`. Call
-sites reach it as `external_command.run` rather than importing the function, so a test patches
-`dectl.external_command.run` once. Jenkins is reached through `jenkins_request` in
+machine, `mount-s3`, `umount` and the config editor, goes through `external_command.run`. The
+board that bare `dectl` opens takes this process's place through `external_command.replace_process`,
+the one exec. Call sites reach both through the module rather than importing the function, so a test
+patches `dectl.external_command.run` or `dectl.external_command.replace_process` once. Jenkins is reached through `jenkins_request` in
 `commands/jenkins.py`. Its caller passes the status it expects, and a transport failure or any
 other status raises one `JenkinsError`, so no call site checks a status.
 

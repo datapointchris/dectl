@@ -1,15 +1,18 @@
 """The one door to a program dectl starts on this machine.
 
-Every subprocess goes through `run`, so a timeout, error translation or test stub attaches
-here once rather than at each call site. The caller resolves the binary with `shutil.which`
-first, so a missing program is refused with a message naming it before anything starts.
+Every subprocess goes through `run`, and a program that takes this process's place goes
+through `replace_process`. So a timeout, error translation or test stub attaches here once
+rather than at each call site. The caller resolves the binary with `shutil.which` first, so a
+missing program is refused with a message naming it before anything starts.
 """
 
 import os
 import shlex
 import shutil
 import subprocess
+import sys
 from pathlib import Path
+from typing import NoReturn
 
 from dectl.output import Refusal
 
@@ -20,6 +23,15 @@ def run(argv: list[str], capture: bool = True) -> subprocess.CompletedProcess[st
     `capture=False` hands the program this terminal, as an editor needs. A captured run
     returns stdout and stderr as text, so the caller can report the program's own message."""
     return subprocess.run(argv, capture_output=capture, text=True, check=False)
+
+
+def replace_process(argv: list[str]) -> NoReturn:
+    """Replace this process with `argv`, whose first element is the program's full path.
+
+    stdout and stderr are flushed first, because exec discards whatever Python still buffers."""
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os.execv(argv[0], argv)
 
 
 def editor_argv() -> list[str]:

@@ -427,11 +427,11 @@ def place_board(monkeypatch, tmp_path, *, installed: bool, terminal: bool) -> li
     monkeypatch.setattr('dectl.main.own_program', lambda: THIS_DECTL)
     execs: list[tuple[list[str], str | None]] = []
 
-    def execv(path: str, argv: list[str]) -> None:
+    def replace_process(argv: list[str]) -> None:
         execs.append((argv[1:], os.environ.get('DECTL_ENV')))
         raise SystemExit(0)
 
-    monkeypatch.setattr('dectl.main.os.execv', execv)
+    monkeypatch.setattr('dectl.external_command.replace_process', replace_process)
     return execs
 
 

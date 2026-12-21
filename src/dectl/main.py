@@ -16,6 +16,7 @@ from botocore.exceptions import BotoCoreError
 from botocore.exceptions import ClientError
 from typer.core import TyperGroup
 
+from dectl import external_command
 from dectl.commands.config_cmd import config_app
 from dectl.commands.jenkins import JenkinsError
 from dectl.commands.monitor import run_monitor
@@ -195,9 +196,7 @@ def open_board(board: str, args: list[str]) -> NoReturn:
     same stderr."""
     flag = ['--env', active_environment.name] if active_environment.source == '--env' else []
     no_input = ['--no-input'] if interactivity.no_input else []
-    sys.stdout.flush()
-    sys.stderr.flush()
-    os.execv(board, [board, '--dectl', own_program(), *flag, *no_input, *args])
+    external_command.replace_process([board, '--dectl', own_program(), *flag, *no_input, *args])
 
 
 # Click's ParameterSource enum names -> how a user would refer to that source.
