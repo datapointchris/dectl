@@ -112,10 +112,12 @@ jobs:
         goarch: [amd64, arm64]
     steps:
       - uses: actions/checkout@v7
+      # validate.yml's hooks job runs third-party code and saves the Go cache.
+      # A binary built from that cache could carry what the job wrote there.
       - uses: actions/setup-go@v7
         with:
           go-version-file: tui/go.mod
-          cache-dependency-path: tui/go.sum
+          cache: false
 
       # The underscores delimit the OS and the Go arch as words, which is how
       # a self-updater matches an asset to a machine. CGO is off, so the
