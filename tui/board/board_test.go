@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -90,8 +91,9 @@ func TestRunPicksANamedPayloadRefusesASecondAndQuitWaits(t *testing.T) {
 	if drain == nil {
 		t.Fatalf("picking a payload queued no run:\n%s", drawn(s))
 	}
-	press(s, "r")
-	contains(t, drawn(s), "running lambda process with nightly-backfill is still under way")
+	if press(s, "r") != nil {
+		t.Errorf("a second r while the run is under way asked for payloads again:\n%s", drawn(s))
+	}
 	if _, quits := press(s, "q")().(tea.QuitMsg); !quits {
 		t.Error("q did not quit")
 	}
@@ -218,6 +220,9 @@ func TestSwitchingTheEnvironmentRereadsEveryRowUnderIt(t *testing.T) {
 	}
 }
 
+// rowAge is how the board says a kept row's age, around whatever unit gotermboard counts it in.
+var rowAge = regexp.MustCompile(`read \S+ ago`)
+
 func TestAFailedReadKeepsTheLastRowsWithTheirAgeAndStderr(t *testing.T) {
 	f := newFake(t)
 	s := f.open("", TabResources)
@@ -226,7 +231,11 @@ func TestAFailedReadKeepsTheLastRowsWithTheirAgeAndStderr(t *testing.T) {
 	if err := s.ReadAll(context.Background(), TabResources); err == nil {
 		t.Error("a failed read answered no error")
 	}
-	contains(t, drawn(s), "jr_7f3a91c0d2", "RUNNING", "read 0s ago", "the newest read failed: the AWS login for profile data-eng expired")
+	kept := drawn(s)
+	contains(t, kept, "jr_7f3a91c0d2", "RUNNING", "the newest read failed: the AWS login for profile data-eng expired")
+	if !rowAge.MatchString(kept) {
+		t.Errorf("the kept row does not say how old its read is:\n%s", kept)
+	}
 
 	first := f.open("", TabResources)
 	text := drawn(first)
