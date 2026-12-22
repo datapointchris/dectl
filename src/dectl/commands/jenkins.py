@@ -3,6 +3,7 @@ import re
 import time
 from typing import TYPE_CHECKING
 from typing import Annotated
+from typing import Any
 
 import typer
 
@@ -16,9 +17,14 @@ from dectl.output import error
 from dectl.output import info
 from dectl.output import strip_control_sequences
 from dectl.output import success
+from dectl.run_outcome import run_fields
 
 if TYPE_CHECKING:
     import httpx2
+
+# Every result Jenkins gives a build, and UNKNOWN for a finished build that carries none.
+FINISHED_RESULTS = frozenset({'SUCCESS', 'UNSTABLE', 'FAILURE', 'NOT_BUILT', 'ABORTED', 'UNKNOWN'})
+FAILED_RESULTS = FINISHED_RESULTS - {'SUCCESS'}
 
 
 def resolve_env(value: str) -> str:
@@ -95,6 +101,16 @@ def build_request(config: DectlConfig, job: JenkinsJobConfig, build: int | None,
     last_build = jenkins_request(config, 'GET', f'{job_url_path(job)}/api/json', 200).json().get('lastBuild')
     newest = f'its most recent is {last_build["number"]}' if last_build else 'it has not been built yet'
     raise JenkinsError(f'Jenkins job {job.job_path} has no build {build}: {newest}', 404)
+
+
+def build_run_fields(build: dict) -> dict[str, Any]:
+    """A build's `result`, and the `finished` and `outcome` it comes to, from Jenkins's own description of it.
+
+    `building` is read before the result, because Jenkins can set a result while the build's
+    last steps still run. It sends `"result": null` until then, so a key default would never fire."""
+    building = build.get('building', False)
+    result = build.get('result') or ('IN PROGRESS' if building else 'UNKNOWN')
+    return {'result': result, **run_fields(None if building else result, finished=FINISHED_RESULTS, failed=FAILED_RESULTS)}
 
 
 # Jenkins names the queue item in the 201's Location. Only its number is read, and the request
@@ -176,17 +192,17 @@ def make_jenkins_app(pipeline_name: str, pipeline: PipelineConfig, config: Dectl
 
         if follow:
             stream_console(job, number)
-            result = finished_result(job, number)
-            if result != 'SUCCESS':
-                error(f'build #{number} - {result}')
+            ended = finished_run_fields(job, number)
+            if ended['outcome'] == 'failed':
+                error(f'build #{number} - {ended["result"]}')
                 raise typer.Exit(3)
 
-    def finished_result(job: JenkinsJobConfig, number: int) -> str:
-        """The result of a build whose console has ended, read once Jenkins marks it finished."""
+    def finished_run_fields(job: JenkinsJobConfig, number: int) -> dict[str, Any]:
+        """The run fields of a build whose console has ended, read once Jenkins marks it finished."""
         while True:
-            data = jenkins_request(config, 'GET', f'{build_url_path(job, number)}/api/json', 200).json()
-            if not data.get('building', False):
-                return data.get('result') or 'UNKNOWN'
+            fields = build_run_fields(jenkins_request(config, 'GET', f'{build_url_path(job, number)}/api/json', 200).json())
+            if fields['finished']:
+                return fields
             time.sleep(2)
 
     def add_action_verb(action: str, own_parameters: dict[str, str]) -> None:
@@ -219,28 +235,22 @@ def make_jenkins_app(pipeline_name: str, pipeline: PipelineConfig, config: Dectl
 
         Exits 0 while the build runs or once it succeeded, and 3 when it finished any other way."""
         data = build_request(config, resolved(), build, 'api/json').json()
-        building = data.get('building', False)
-        # Jenkins sends `"result": null` while the build runs, so a key default would never fire.
-        result = data.get('result') or ('IN PROGRESS' if building else 'UNKNOWN')
+        run = build_run_fields(data)
         number = data.get('number', '?')
         display = data.get('displayName', f'#{number}')
-        exit_code = 0 if building or result == 'SUCCESS' else 3
+        failed = run['outcome'] == 'failed'
 
         if as_json:
-            outcome = None if building else ('succeeded' if result == 'SUCCESS' else 'failed')
-            emit_document(
-                'jenkins-status',
-                {'build': display, 'number': number, 'building': building, 'result': result, 'finished': not building, 'outcome': outcome},
-            )
-        elif building:
+            emit_document('jenkins-status', {'build': display, 'number': number, 'building': not run['finished'], **run})
+        elif not run['finished']:
             info(f'{display} - [yellow]BUILDING[/yellow]')
-        elif result == 'SUCCESS':
-            success(f'{display} - {result}')
+        elif failed:
+            error(f'{display} - {run["result"]}')
         else:
-            error(f'{display} - {result}')
+            success(f'{display} - {run["result"]}')
 
-        if exit_code:
-            raise typer.Exit(exit_code)
+        if failed:
+            raise typer.Exit(3)
 
     @jenkins_app.command(epilog=f'Example:\n\ndectl {pipeline_name} jenkins logs 42 --follow')
     def logs(
