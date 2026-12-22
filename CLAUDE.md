@@ -22,7 +22,7 @@ always present) because `load_config()` returns `None` rather than raising.
 This means the command you see depends entirely on the user's config. Each resource kind is one
 `RESOURCE_KINDS` entry in `src/dectl/resource_kinds.py`. It names the kind's word, its
 `PipelineConfig` collection, its `make_*_app` factory, its help panel, its two `list` sections and
-its `identities`. `make_pipeline_app`, `pipeline_summary`, `pipeline_has_commands`, `reference`,
+its `identities`. `make_pipeline_app`, `pipeline_summary`, `configured_commands`, `reference`,
 `resource_types`, `resources_with_verbs` and both renderers iterate it. A new kind costs these:
 
 - its command module and its one entry.
@@ -481,7 +481,8 @@ keeps its own `schemaVersions` in `tui/dectlcli/runner.go`, and refuses any othe
   load stops them.
 - **Typer's "Did you mean" reads only the attached commands**, which hold no pipeline a command
   has not named. `DectlGroup.resolve_command` refuses an unknown name itself and suggests from the
-  directory listing too, so a typo reads no pipeline file.
+  directory listing too, so a typo reads no pipeline file. A resource word typed where the pipeline
+  goes, as in `dectl glue`, reads them all to list the pipelines that have it.
 - **stdout is data and stderr is everything else.** Every refusal calls `output.error`, never
   `console.print`. `success` and `info` stay on stdout because they are the answer.
 - **An AWS or Jenkins error no command catches ends on its own sentence, never a traceback.**

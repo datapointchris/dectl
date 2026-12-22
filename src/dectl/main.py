@@ -90,7 +90,7 @@ class DectlGroup(TyperGroup):
 
     def attach(self, name: str, pipeline: PipelineConfig, config: DectlConfig) -> None:
         # A pipeline configuring no resource has no commands, so it is never attached.
-        if name not in self.commands and pipeline_has_commands(pipeline, config):
+        if name not in self.commands and configured_commands(pipeline, config):
             self.add_command(PipelineGroup(name, pipeline, config))
 
     def attach_every_pipeline(self) -> None:
@@ -126,9 +126,15 @@ class DectlGroup(TyperGroup):
         """Refuse a name no command or pipeline answers, suggesting the close ones among both.
 
         Typer suggests from the commands attached so far, which hold no pipeline but the ones
-        asked for. The pipeline names come from the directory listing, so a typo reads no file."""
+        asked for. The pipeline names come from the directory listing, so a typo reads no file.
+
+        A word that is a command under a pipeline is no typo. It gets the pipelines that have it,
+        which only their files say."""
         name = args[0] if args else ''
         if name and not name.startswith('-') and not ctx.resilient_parsing and self.get_command(ctx, name) is None:
+            if name in PIPELINE_COMMAND_WORDS:
+                commands = [f'dectl {pipeline} {name}' for pipeline in pipelines_with_command(name)] or [f'dectl PIPELINE {name}']
+                ctx.fail('\n  '.join([f'No such command {name!r}. The pipeline it belongs to comes first:', *commands]))
             matches = get_close_matches(name, list(dict.fromkeys([*self.commands, *pipeline_file_stems()])))
             suggestion = f' Did you mean {", ".join(map(repr, matches))}?' if matches else ''
             ctx.fail(f'No such command {name!r}.{suggestion}')
@@ -228,9 +234,20 @@ def pipeline_summary(pipeline: PipelineConfig, config: DectlConfig) -> str:
     return ' · '.join(resources) if resources else 'none configured'
 
 
-def pipeline_has_commands(pipeline: PipelineConfig, config: DectlConfig) -> bool:
-    """Whether the pipeline configures a resource or a monitor, without which it has no command."""
-    return bool(attached_kinds(pipeline, config)) or bool(pipeline.monitor.selected_aliases())
+# Every command a pipeline's config can give it. `list` is missing because the root has one too.
+PIPELINE_COMMAND_WORDS = (*(kind.word for kind in RESOURCE_KINDS), 'monitor')
+
+
+def configured_commands(pipeline: PipelineConfig, config: DectlConfig) -> list[str]:
+    """The `PIPELINE_COMMAND_WORDS` this pipeline has. One that has none is never attached."""
+    words = [kind.word for kind in attached_kinds(pipeline, config)]
+    return [*words, 'monitor'] if pipeline.monitor.selected_aliases() else words
+
+
+def pipelines_with_command(word: str) -> list[str]:
+    """Each pipeline whose config gives it this command, or none where a file does not load."""
+    config = loaded_config().config
+    return [name for name, pipeline in config.pipelines.items() if word in configured_commands(pipeline, config)] if config else []
 
 
 def make_pipeline_app(name: str, pipeline: PipelineConfig, config: DectlConfig) -> typer.Typer:
