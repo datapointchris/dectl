@@ -52,11 +52,16 @@ def read_named_payload(path: Path) -> str:
     return text
 
 
+def payload_path(directory: Path, name: str) -> Path:
+    """Where the payload `name` lives in `directory`, whether or not it is written yet."""
+    return directory / f'{name}{PAYLOAD_SUFFIX}'
+
+
 def named_payload_path(directory: Path, name: str) -> Path:
     """The file holding the payload `name`, refusing a name that is no file name or names no payload."""
     if fault := payload_name_fault(name):
         raise Refusal(fault)
-    path = directory / f'{name}{PAYLOAD_SUFFIX}'
+    path = payload_path(directory, name)
     if not path.is_file():
         held = ', '.join(payload.name for payload in named_payloads(directory)) or 'none'
         raise Refusal(f'no payload named {name!r} in {directory}', f'the payloads held: {held}')

@@ -8,6 +8,7 @@ from dectl.output import emit_document
 from dectl.output import info
 from dectl.payloads import named_payloads
 from dectl.payloads import payload_name_fault
+from dectl.payloads import payload_path
 from dectl.payloads import payloads_dir
 from dectl.payloads import read_named_payload
 
@@ -62,7 +63,7 @@ def make_payloads_app(pipeline_name: str, kind: str, alias: str) -> typer.Typer:
         if fault := payload_name_fault(name):
             raise Refusal(fault)
         editor = external_command.editor_argv()
-        path = directory() / f'{name}.json'
+        path = payload_path(directory(), name)
         seeded = None
         if not path.exists():
             path.parent.mkdir(parents=True, exist_ok=True)
