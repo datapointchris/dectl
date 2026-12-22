@@ -292,7 +292,8 @@ board that bare `dectl` opens takes this process's place through `external_comma
 the one exec. Call sites reach both through the module rather than importing the function, so a test
 patches `dectl.external_command.run` or `dectl.external_command.replace_process` once. Jenkins is reached through `jenkins_request` in
 `commands/jenkins.py`. Its caller passes the status it expects, and a transport failure or any
-other status raises one `JenkinsError`, so no call site checks a status.
+other status raises one `JenkinsError`, so no call site checks a status. `build_request` is the one
+reader of a refusal's status: it tells a build number the job lacks from a job Jenkins will not show.
 
 **A door imports its client when it opens, never at the top of a module.** boto3, `botocore.config`,
 `httpx2` and pyselfupdate are imported inside `make_session`, `make_invoke_client`,

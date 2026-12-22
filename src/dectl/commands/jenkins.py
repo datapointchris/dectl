@@ -36,7 +36,12 @@ class JenkinsError(Exception):
     """A Jenkins request that failed in transport or answered a status its caller did not expect.
 
     The root group ends on its message, so no caller checks a status or catches a transport
-    error itself, and the next verb gets both by passing the status it expects."""
+    error itself, and the next verb gets both by passing the status it expects. `status` is the
+    one Jenkins answered, or None where no answer came."""
+
+    def __init__(self, message: str, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status
 
 
 def jenkins_request(config: DectlConfig, method: str, path: str, expected_status: int, **kwargs) -> 'httpx2.Response':
@@ -59,8 +64,10 @@ def jenkins_request(config: DectlConfig, method: str, path: str, expected_status
         raise JenkinsError(f'Jenkins {method} {url} failed: {exc}') from exc
 
     if resp.status_code != expected_status:
-        detail = f': {resp.text.strip()}' if resp.text.strip() else ''
-        raise JenkinsError(f'Jenkins {method} {url} answered {resp.status_code}, expected {expected_status}{detail}')
+        # Jenkins answers most errors with a whole HTML page, whose markup buries the status.
+        body = '' if 'html' in resp.headers.get('Content-Type', '') else resp.text.strip()
+        detail = f': {body}' if body else ''
+        raise JenkinsError(f'Jenkins {method} {url} answered {resp.status_code}, expected {expected_status}{detail}', resp.status_code)
     return resp
 
 
@@ -72,6 +79,22 @@ def job_url_path(job: JenkinsJobConfig) -> str:
 def build_url_path(job: JenkinsJobConfig, build: int | None) -> str:
     """One build's URL path: the numbered one, or with None the job's most recent."""
     return f'{job_url_path(job)}/{"lastBuild" if build is None else build}'
+
+
+def build_request(config: DectlConfig, job: JenkinsJobConfig, build: int | None, resource: str) -> 'httpx2.Response':
+    """GET one resource of a build, naming a build number the job does not have.
+
+    Jenkins answers 404 alike for a missing build, a missing job, and a job this user may not
+    read. So the job is read next. The build is called missing only when the job answers, and
+    otherwise the job's own failed request is what the reader sees."""
+    try:
+        return jenkins_request(config, 'GET', f'{build_url_path(job, build)}/{resource}', 200)
+    except JenkinsError as exc:
+        if build is None or exc.status != 404:
+            raise
+    last_build = jenkins_request(config, 'GET', f'{job_url_path(job)}/api/json', 200).json().get('lastBuild')
+    newest = f'its most recent is {last_build["number"]}' if last_build else 'it has not been built yet'
+    raise JenkinsError(f'Jenkins job {job.job_path} has no build {build}: {newest}', 404)
 
 
 # Jenkins names the queue item in the 201's Location. Only its number is read, and the request
@@ -195,8 +218,7 @@ def make_jenkins_app(pipeline_name: str, pipeline: PipelineConfig, config: Dectl
         """Show the result of one Jenkins build of this pipeline, the most recent by default.
 
         Exits 0 while the build runs or once it succeeded, and 3 when it finished any other way."""
-        resp = jenkins_request(config, 'GET', f'{build_url_path(resolved(), build)}/api/json', 200)
-        data = resp.json()
+        data = build_request(config, resolved(), build, 'api/json').json()
         building = data.get('building', False)
         # Jenkins sends `"result": null` while the build runs, so a key default would never fire.
         result = data.get('result') or ('IN PROGRESS' if building else 'UNKNOWN')
@@ -238,7 +260,7 @@ def make_jenkins_app(pipeline_name: str, pipeline: PipelineConfig, config: Dectl
         offset = 0
 
         while True:
-            resp = jenkins_request(config, 'GET', f'{build_url_path(job, build)}/logText/progressiveText?start={offset}', 200)
+            resp = build_request(config, job, build, f'logText/progressiveText?start={offset}')
             text = resp.text
             if text:
                 print(strip_jenkins_noise(text), end='')
