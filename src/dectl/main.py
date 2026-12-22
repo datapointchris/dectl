@@ -1,6 +1,7 @@
 import importlib.metadata
 import json
 import os
+import shlex
 import shutil
 import sys
 from collections.abc import Callable
@@ -97,6 +98,15 @@ class DectlGroup(TyperGroup):
     def __init__(self, **attrs: Any) -> None:
         super().__init__(**attrs)
         self.every_pipeline_attached = False
+        self.typed: list[str] = []
+        self.command_at = 0
+
+    def parse_args(self, ctx: Any, args: list[str]) -> list[str]:
+        """Keep the words typed and where the command starts in them, which a refusal below quotes back."""
+        self.typed = list(args)
+        after_command = super().parse_args(ctx, args)
+        self.command_at = len(self.typed) - len(after_command) - 1
+        return after_command
 
     def attach(self, name: str, pipeline: PipelineConfig, config: DectlConfig) -> None:
         # A pipeline configuring no resource has no commands, so it is never attached.
@@ -166,7 +176,10 @@ class DectlGroup(TyperGroup):
 
         A `Refusal` from a domain module carries its own lines, already written for the reader,
         and says whether the handle was ambiguous. This is the one place that prints them and
-        turns them into an exit code."""
+        turns them into an exit code.
+
+        A root option typed after the command is refused there as unknown, though the root's help
+        lists it. That refusal gets the command line with the option where dectl takes it."""
         try:
             return super().invoke(ctx)
         except Refusal as exc:
@@ -178,6 +191,26 @@ class DectlGroup(TyperGroup):
             if isinstance(exc, NoCredentialsError):
                 error(literal_markup(credentials_source()))
             raise typer.Exit(1) from exc
+        except Exception as exc:
+            # Only an unknown-option refusal carries both, and typer keeps its class private.
+            option = getattr(exc, 'option_name', None)
+            if option and hasattr(exc, 'possibilities') and (command := self.command_with_root_option_first(option)):
+                refusal: Any = exc
+                refusal.message = f'{option} is an option of dectl itself, so it goes before the command:\n  {command}'
+                refusal.possibilities = None
+            raise
+
+    def command_with_root_option_first(self, option: str) -> str | None:
+        """The command line as typed, with a root option moved ahead of the command, or None for any other option."""
+        declared = next((param for param in self.params if option in param.opts), None)
+        if declared is None:
+            return None
+        root, command = self.typed[: self.command_at], self.typed[self.command_at :]
+        at = next(i for i, word in enumerate(command) if word.partition('=')[0] == option)
+        takes_next_word = command[at] == option and not getattr(declared, 'is_flag', False)
+        end = at + (2 if takes_next_word else 1)
+        moved = command[at:end] if end <= len(command) else [option, option.lstrip('-').upper()]
+        return shlex.join(['dectl', *root, *moved, *command[:at], *command[end:]])
 
 
 # no_args_is_help is intentionally omitted: it would short-circuit to help before the callback
@@ -401,7 +434,7 @@ def reference() -> None:
     unaliased = the whole set). Learn the shape on a fresh machine before authoring config.
     """
     console.print('dectl command grammar', style='bold')
-    console.print('  dectl PIPELINE RESOURCE ALIAS VERB [OPTIONS]   — the verb comes last', markup=False)
+    console.print('  dectl [--env ENV] PIPELINE RESOURCE ALIAS VERB [OPTIONS]   — the verb comes last', markup=False)
     console.print('  One rule: acting on one thing takes an alias; the whole set takes none.', markup=False)
     console.print()
     console.print('Instance verbs  (dectl PIPELINE RESOURCE ALIAS VERB)', style='bold cyan')
@@ -554,7 +587,7 @@ def main(
 
     Bare **dectl** opens **dectl tui**, the board, on a terminal, and prints this help anywhere else.
 
-    Commands follow the shape: **dectl PIPELINE RESOURCE ALIAS VERB [OPTIONS]** — the
+    Commands follow the shape: **dectl [--env ENV] PIPELINE RESOURCE ALIAS VERB [OPTIONS]** — the
     verb comes last, so a deploy → run → logs loop on one resource changes only the final word.
 
     **One rule: aliased vs. set.** Acting on one thing takes an alias

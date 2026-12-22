@@ -483,6 +483,8 @@ keeps its own `schemaVersions` in `tui/dectlcli/runner.go`, and refuses any othe
   has not named. `DectlGroup.resolve_command` refuses an unknown name itself and suggests from the
   directory listing too, so a typo reads no pipeline file. A resource word typed where the pipeline
   goes, as in `dectl glue`, reads them all to list the pipelines that have it.
+- **A root option goes before the pipeline, and only there.** `dectl sales list --env prod` is a
+  usage error that `DectlGroup.invoke` answers with the corrected command line.
 - **stdout is data and stderr is everything else.** Every refusal calls `output.error`, never
   `console.print`. `success` and `info` stay on stdout because they are the answer.
 - **An AWS or Jenkins error no command catches ends on its own sentence, never a traceback.**
