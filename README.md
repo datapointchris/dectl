@@ -857,7 +857,7 @@ on each resource that declares one.
 - `$XDG_CONFIG_HOME/dectl/config.yaml` and `pipelines/`: the config, written only by `config init`
   and `config edit`.
 - `$XDG_CONFIG_HOME/dectl/payloads/`: the named payloads, written only by `payloads edit`.
-- `$XDG_STATE_HOME/dectl/`: when the update check last ran, and what it found. The board keeps its
-  tab, sort and column choices in `tui-display.json` there, and the pipeline and each resource's
-  last payload in `tui-last-used.json`.
+- `$XDG_STATE_HOME/dectl/`: when the update check last ran, and what it found. The board keeps the
+  tab last shown, and which groups and rows are folded or open, in `tui-display.json` there. It
+  keeps the pipeline and each resource's last payload in `tui-last-used.json`.
 - `~/buckets/PIPELINE/ALIAS`: the directory `s3 ALIAS mount` creates and mounts on.
