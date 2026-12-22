@@ -9,6 +9,7 @@ from difflib import get_close_matches
 from typing import TYPE_CHECKING
 from typing import Annotated
 from typing import Any
+from typing import Literal
 from typing import NoReturn
 
 import typer
@@ -50,6 +51,11 @@ from dectl.session import make_session
 
 if TYPE_CHECKING:
     import pyselfupdate
+
+# Help is markdown, so a paragraph reflows to the terminal and a literal bracket stays on screen.
+# Typer hands the mode down from the app a tree is built from. The root and each pipeline build
+# their own, so each names it.
+HELP_MARKUP: Literal['markdown'] = 'markdown'
 
 
 def require_config(scope: PipelineScope) -> DectlConfig:
@@ -157,7 +163,7 @@ class DectlGroup(TyperGroup):
 
 # no_args_is_help is intentionally omitted: it would short-circuit to help before the callback
 # runs, so the callback (invoke_without_command) prints the env banner then the help itself.
-app = typer.Typer(name='dectl', cls=DectlGroup, invoke_without_command=True)
+app = typer.Typer(name='dectl', cls=DectlGroup, invoke_without_command=True, rich_markup_mode=HELP_MARKUP)
 app.add_typer(config_app, name='config', rich_help_panel='Global commands')
 
 
@@ -229,7 +235,7 @@ def pipeline_has_commands(pipeline: PipelineConfig, config: DectlConfig) -> bool
 
 def make_pipeline_app(name: str, pipeline: PipelineConfig, config: DectlConfig) -> typer.Typer:
     """The tree under one pipeline's name: a sub-app per configured resource, then `list` and `monitor`."""
-    pipeline_app = typer.Typer()
+    pipeline_app = typer.Typer(rich_markup_mode=HELP_MARKUP)
     for kind in attached_kinds(pipeline, config):
         pipeline_app.add_typer(kind.make_app(name, pipeline, config), name=kind.word, rich_help_panel=kind.panel)
 
@@ -263,8 +269,9 @@ class PipelineGroup(TyperGroup):
     def __init__(self, name: str, pipeline: PipelineConfig, config: DectlConfig) -> None:
         super().__init__(
             name=name,
-            help=f'[bold]{name}[/bold] pipeline — {pipeline_summary(pipeline, config)}',
+            help=f'**{name}** pipeline — {pipeline_summary(pipeline, config)}',
             no_args_is_help=True,
+            rich_markup_mode=HELP_MARKUP,
             rich_help_panel='Pipelines',
         )
         self.pipeline_name = name
@@ -513,26 +520,26 @@ def main(
         typer.Option('--version', callback=version_callback, is_eager=True, help='Show the installed version and exit.'),
     ] = None,
 ) -> None:
-    """[bold]dectl[/bold] — data engineering control for AWS pipelines.
+    """**dectl** — data engineering control for AWS pipelines.
 
-    Bare [bold]dectl[/bold] opens [bold]dectl tui[/bold], the board, on a terminal, and prints this help anywhere else.
+    Bare **dectl** opens **dectl tui**, the board, on a terminal, and prints this help anywhere else.
 
-    Commands follow the shape: [bold]dectl PIPELINE RESOURCE ALIAS VERB [OPTIONS][/bold] — the
+    Commands follow the shape: **dectl PIPELINE RESOURCE ALIAS VERB [OPTIONS]** — the
     verb comes last, so a deploy → run → logs loop on one resource changes only the final word.
 
-    [bold]One rule: aliased vs. set.[/bold] Acting on one thing takes an alias
-    ([bold]glue JOB run[/bold], [bold]s3 BUCKET mount[/bold]); acting on the whole set takes none
-    ([bold]s3 export[/bold], [bold]jenkins status[/bold], [bold]list[/bold], [bold]monitor[/bold]).
+    **One rule: aliased vs. set.** Acting on one thing takes an alias
+    (**glue JOB run**, **s3 BUCKET mount**); acting on the whole set takes none
+    (**s3 export**, **jenkins status**, **list**, **monitor**).
 
-    Start with [bold]dectl PIPELINE list[/bold]. It maps each alias, the short config key the commands
+    Start with **dectl PIPELINE list**. It maps each alias, the short config key the commands
     take, to the AWS name it acts on. Any partial command run bare shows what comes next, and
-    [bold]dectl reference[/bold] prints the whole grammar.
+    **dectl reference** prints the whole grammar.
 
-    Tail one resource with its [bold]logs[/bold] verb. Reach for [bold]dectl PIPELINE monitor[/bold] when a
+    Tail one resource with its **logs** verb. Reach for **dectl PIPELINE monitor** when a
     run crosses resources, such as a state machine starting a Lambda: it merges them into one stream.
-    [bold]dectl search[/bold] finds an AWS name your config does not hold.
+    **dectl search** finds an AWS name your config does not hold.
 
-    Config names carry an [bold]{env}[/bold] placeholder; [bold]--env prod[/bold] (or [bold]DECTL_ENV=prod[/bold])
+    Config names carry an **{env}** placeholder; **--env prod** (or **DECTL_ENV=prod**)
     substitutes it, so one config drives every environment.
     """
     set_active_environment(env, resolve_env_source(ctx))

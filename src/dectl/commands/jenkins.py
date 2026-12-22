@@ -131,7 +131,7 @@ def make_jenkins_app(pipeline_name: str, pipeline: PipelineConfig, config: Dectl
         )
     jenkins_app = typer.Typer(
         help=(
-            f'Build the Jenkins job of [bold]{pipeline_name}[/bold]: {job_config.job_path}\n\n'
+            f'Build the Jenkins job of **{pipeline_name}**: {job_config.job_path}\n\n'
             f'{verbs} "status" and "logs" read the build whose number they are given, or the most recent one.'
         ),
         no_args_is_help=True,

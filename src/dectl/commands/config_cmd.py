@@ -32,7 +32,7 @@ from dectl.values import refuse_unusable_values
 
 config_app = typer.Typer(
     no_args_is_help=True,
-    help=f'Manage dectl configuration in {CONFIG_PATH.parent}: config.yaml, and pipelines/<name>.yaml for each pipeline.',
+    help=f'Manage dectl configuration in {CONFIG_PATH.parent}: config.yaml, and `pipelines/<name>.yaml` for each pipeline.',
 )
 
 # What `config validate` exits for anything it found. The convention it follows reserves 1 for

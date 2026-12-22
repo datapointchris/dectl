@@ -47,7 +47,7 @@ def make_iceberg_table_app(pipeline_name: str, alias: str, table_config: Iceberg
     state — a table committed to between them has a new metadata file."""
     table_app = typer.Typer(
         no_args_is_help=True,
-        help=f'Iceberg table [bold]{alias}[/bold] → {table_config.database}.{table_config.table}',
+        help=f'Iceberg table **{alias}** → {table_config.database}.{table_config.table}',
     )
 
     def resolved() -> IcebergTableConfig:
@@ -218,7 +218,7 @@ def make_iceberg_app(pipeline_name: str, pipeline, config: DectlConfig) -> typer
 
     iceberg_app = typer.Typer(
         no_args_is_help=True,
-        help=f'Iceberg tables in [bold]{pipeline_name}[/bold] — pick a table, then a verb.\n\nTables: {alias_list}',
+        help=f'Iceberg tables in **{pipeline_name}** — pick a table, then a verb.\n\nTables: {alias_list}',
     )
     for alias, table_config in iceberg_tables.items():
         iceberg_app.add_typer(

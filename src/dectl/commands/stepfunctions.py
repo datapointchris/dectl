@@ -336,7 +336,7 @@ def make_sfn_machine_app(
     `plan` and `deploy` are added only for a machine naming a `definition_file`, since they have
     nothing to render without one. The panel shows the config as written, because it is built
     before `--env` is parsed."""
-    panel = [f'State machine [bold]{alias}[/bold] → {sfn_config.name}']
+    panel = [f'State machine **{alias}** → {sfn_config.name}']
     if sfn_config.definition_file is not None:
         panel.append(f'Definition rendered from: {sfn_config.definition_file}')
     if sfn_config.live_alias:
@@ -474,7 +474,7 @@ def make_sfn_app(pipeline_name: str, pipeline, config: DectlConfig) -> typer.Typ
 
     sfn_app = typer.Typer(
         no_args_is_help=True,
-        help=f'Step Functions in [bold]{pipeline_name}[/bold] — pick a machine, then a verb.\n\nMachines: {alias_list}',
+        help=f'Step Functions in **{pipeline_name}** — pick a machine, then a verb.\n\nMachines: {alias_list}',
     )
     for alias, sfn_config in step_functions.items():
         sfn_app.add_typer(

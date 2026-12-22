@@ -150,7 +150,7 @@ def make_lambda_function_app(
     kind = 'Durable function' if fn_config.durable else 'Lambda function'
     fn_app = typer.Typer(
         no_args_is_help=True,
-        help=f'{kind} [bold]{alias}[/bold] → {fn_config.name}',
+        help=f'{kind} **{alias}** → {fn_config.name}',
     )
 
     def resolved() -> LambdaConfig:
@@ -569,7 +569,7 @@ def make_lambda_app(pipeline_name: str, pipeline: PipelineConfig, config: DectlC
 
     lambda_app = typer.Typer(
         no_args_is_help=True,
-        help=f'Lambda functions in [bold]{pipeline_name}[/bold] — pick a function, then a verb.\n\nFunctions: {alias_list}',
+        help=f'Lambda functions in **{pipeline_name}** — pick a function, then a verb.\n\nFunctions: {alias_list}',
     )
     for alias, fn_config in lambdas.items():
         lambda_app.add_typer(

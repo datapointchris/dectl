@@ -77,7 +77,7 @@ def make_s3_bucket_app(pipeline_name: str, alias: str, bucket_template: str, con
     because it spans every bucket and has no single alias."""
     bucket_app = typer.Typer(
         no_args_is_help=True,
-        help=f'Bucket [bold]{alias}[/bold] → {bucket_uri(bucket_template)}',
+        help=f'Bucket **{alias}** → {bucket_uri(bucket_template)}',
     )
 
     def resolved_bucket() -> str:
@@ -157,7 +157,7 @@ def make_s3_app(pipeline_name: str, pipeline, config: DectlConfig) -> typer.Type
     s3_app = typer.Typer(
         no_args_is_help=True,
         help=(
-            f'S3 buckets in [bold]{pipeline_name}[/bold] — pick a bucket for mount/unmount/uri, '
+            f'S3 buckets in **{pipeline_name}** — pick a bucket for mount/unmount/uri, '
             f'or `export` to load them all into your shell.\n\nBuckets: {alias_list}'
         ),
     )

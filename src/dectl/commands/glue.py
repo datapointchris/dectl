@@ -538,7 +538,7 @@ def make_glue_job_app(
     job_app = typer.Typer(
         no_args_is_help=True,
         help=(
-            f'Glue job [bold]{alias}[/bold] → {job_config.name}\n\n'
+            f'Glue job **{alias}** → {job_config.name}\n\n'
             f'Scripts upload to: {destinations}\n\n'
             f'As configured. Run "dectl {pipeline_name} list" for the active environment.'
         ),
@@ -672,7 +672,7 @@ def make_glue_app(pipeline_name: str, pipeline: PipelineConfig, config: DectlCon
 
     glue_app = typer.Typer(
         no_args_is_help=True,
-        help=f'Glue jobs in [bold]{pipeline_name}[/bold] — pick a job, then a verb.\n\nJobs: {alias_list}',
+        help=f'Glue jobs in **{pipeline_name}** — pick a job, then a verb.\n\nJobs: {alias_list}',
     )
     for alias, job_config in glue_jobs.items():
         glue_app.add_typer(
