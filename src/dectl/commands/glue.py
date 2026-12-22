@@ -6,6 +6,7 @@ from typing import NamedTuple
 
 import typer
 from rich.table import Table
+from rich.text import Text
 
 from dectl.config import DectlConfig
 from dectl.config import GlueJobConfig
@@ -18,6 +19,8 @@ from dectl.logs import tail_glue_run
 from dectl.output import console
 from dectl.output import emit_document
 from dectl.output import error
+from dectl.output import fits_terminal
+from dectl.output import format_time
 from dectl.output import info
 from dectl.output import literal_markup
 from dectl.output import success
@@ -509,17 +512,33 @@ def start_glue_run(session: 'boto3.Session', glue_job: GlueJobConfig, follow: bo
         follow_glue_run(session, glue_job, run_id)
 
 
-def job_run_to_row(run: dict) -> list[str]:
-    state = run.get('JobRunState', '')
-    color = RUN_STATE_COLORS.get(state, 'white')
-    started = run.get('StartedOn')
-    completed = run.get('CompletedOn')
-    return [
-        run.get('Id', ''),
-        f'[{color}]{state}[/{color}]',
-        started.isoformat() if started else '',
-        completed.isoformat() if completed else '',
+def render_runs_table(alias: str, job_runs: list[dict]) -> None:
+    """Runs newest first, each with its whole id, because `logs` takes nothing shorter.
+
+    A Glue run id is 67 characters, so beside its state and times it fits only a wide terminal.
+    Anywhere narrower it goes on a line of its own under the row, never cut or split by a column,
+    so it still copies as one word."""
+    rows = [
+        (run.get('Id', ''), run.get('JobRunState', ''), format_time(run.get('StartedOn')), format_time(run.get('CompletedOn')))
+        for run in job_runs
     ]
+    table = Table(title=f'{alias} runs')
+    for heading in ('run id', 'state', 'started', 'completed'):
+        table.add_column(heading, no_wrap=True)
+    for run_id, state, started, completed in rows:
+        table.add_row(run_id, Text(state, style=RUN_STATE_COLORS.get(state, 'white')), started, completed)
+    if fits_terminal(table):
+        console.print(table)
+        return
+
+    state_width = max(len('state'), *(len(state) for _, state, _, _ in rows))
+    time_width = max(len('started'), *(len(started) for _, _, started, _ in rows))
+    console.print(Text(f'{alias} runs', style='italic'))
+    console.print(Text(f'{"state":{state_width}}  {"started":{time_width}}  completed', style='bold'))
+    for run_id, state, started, completed in rows:
+        styled_state = Text(state.ljust(state_width), style=RUN_STATE_COLORS.get(state, 'white'))
+        console.print(Text.assemble(styled_state, f'  {started:{time_width}}  {completed}'))
+        console.print(Text(f'  {run_id}'), soft_wrap=True)
 
 
 def make_glue_job_app(
@@ -654,14 +673,7 @@ def make_glue_job_app(
         if not job_runs:
             info('no runs found')
             return
-        table = Table(title=f'{alias} runs')
-        table.add_column('run id')
-        table.add_column('state')
-        table.add_column('started')
-        table.add_column('completed')
-        for r in job_runs:
-            table.add_row(*job_run_to_row(r))
-        console.print(table)
+        render_runs_table(alias, job_runs)
 
     return job_app
 

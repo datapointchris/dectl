@@ -34,6 +34,7 @@ from dectl.logs import tail_execution_history
 from dectl.output import console
 from dectl.output import emit_document
 from dectl.output import error
+from dectl.output import format_time
 from dectl.output import info
 from dectl.output import literal_markup
 from dectl.output import success
@@ -447,20 +448,18 @@ def make_sfn_machine_app(
             info('no executions found')
             return
         table = Table(title=f'{alias} executions')
-        table.add_column('name')
+        table.add_column('name', overflow='fold')
         table.add_column('status')
         table.add_column('started')
         table.add_column('stopped')
         for execution in executions:
             status = execution['status']
             color = EXECUTION_STATUS_COLORS.get(status, 'white')
-            started = execution.get('startDate')
-            stopped = execution.get('stopDate')
             table.add_row(
                 literal_markup(execution['name']),
                 f'[{color}]{status}[/{color}]',
-                started.isoformat() if started else '',
-                stopped.isoformat() if stopped else '',
+                format_time(execution.get('startDate')),
+                format_time(execution.get('stopDate')),
             )
         console.print(table)
 

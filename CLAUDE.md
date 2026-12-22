@@ -487,6 +487,9 @@ keeps its own `schemaVersions` in `tui/dectlcli/runner.go`, and refuses any othe
   usage error that `DectlGroup.invoke` answers with the corrected command line.
 - **stdout is data and stderr is everything else.** Every refusal calls `output.error`, never
   `console.print`. `success` and `info` stay on stdout because they are the answer.
+- **A table prints a time through `output.format_time`**, in this machine's zone to the second.
+  `--json` carries the instant itself. A Glue run id too wide for its row goes whole on the line
+  under it, because `glue JOB logs` takes the whole id.
 - **An AWS or Jenkins error no command catches ends on its own sentence, never a traceback.**
   `DectlGroup.invoke` catches `ClientError`, `BotoCoreError` and `JenkinsError`, prints the
   message and exits 1. Missing credentials get a second line, `credentials_source`, naming the

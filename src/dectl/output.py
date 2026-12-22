@@ -1,9 +1,12 @@
+import datetime as dt
 import json
 import re
+import sys
 from typing import Any
 
 from rich.console import Console
 from rich.markup import escape
+from rich.table import Table
 
 console = Console()
 # Everything that is not data goes here: warnings, and every message a command refuses with.
@@ -89,6 +92,19 @@ def info(message: str) -> None:
 
 def warn(message: str) -> None:
     stderr_console.print(f'[yellow]warning:[/yellow] {message}')
+
+
+def fits_terminal(table: Table) -> bool:
+    """Whether every row of the table prints whole on one line at the width the terminal reports."""
+    return console.measure(table, options=console.options.update_width(sys.maxsize)).maximum <= console.width
+
+
+def format_time(moment: dt.datetime | None) -> str:
+    """An instant as a person reads it: to the second, in this machine's zone, naming that zone.
+
+    One layout for every table and message that shows a time. `--json` carries the instant itself.
+    The spaces let a narrow table wrap the cell between the date, the clock and the zone."""
+    return f'{moment.astimezone():%Y-%m-%d %H:%M:%S %Z}' if moment else ''
 
 
 def format_duration(start, end) -> str:

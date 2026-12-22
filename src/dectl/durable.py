@@ -27,6 +27,7 @@ from dectl.output import console
 # formatter is shared with every resource that shows a duration, so the notation does not change
 # between two commands read in one session.
 from dectl.output import format_duration
+from dectl.output import format_time
 from dectl.output import info
 from dectl.output import literal_markup
 from dectl.run_outcome import run_fields
@@ -269,7 +270,7 @@ def render_executions_table(alias: str, scope: str, executions: list[dict]) -> N
             literal_markup(execution.get('DurableExecutionName', '')),
             colored_status(execution.get('Status', '')),
             version_of(execution),
-            started.isoformat() if started else '',
+            format_time(started),
             format_duration(started, execution.get('EndTimestamp')),
         )
     console.print(table)

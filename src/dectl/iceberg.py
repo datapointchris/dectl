@@ -16,6 +16,7 @@ layout per commit rather than a row per data file.
 import datetime as dt
 import gzip
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import cached_property
 from typing import Any
@@ -25,7 +26,9 @@ from rich.table import Table
 
 from dectl.output import Refusal
 from dectl.output import console
+from dectl.output import fits_terminal
 from dectl.output import format_duration
+from dectl.output import format_time
 from dectl.output import info
 from dectl.output import literal_markup
 from dectl.values import s3_uri
@@ -236,8 +239,7 @@ def snapshot_time(snapshot: dict) -> dt.datetime | None:
 
 
 def snapshot_stamp(snapshot: dict) -> str:
-    moment = snapshot_time(snapshot)
-    return moment.isoformat() if moment else ''
+    return format_time(snapshot_time(snapshot))
 
 
 def snapshot_timestamp_ms(snapshot: dict) -> int:
@@ -441,32 +443,46 @@ def snapshot_to_dict(metadata: TableMetadata, snapshot: dict) -> dict:
     }
 
 
+def print_stacking_dates_where_narrow(build: Callable[[str], Table]) -> None:
+    """Print a table of commits, with each date above its clock where one line a row does not fit.
+
+    `build` takes what goes between a date and its clock. Rich narrows the widest columns alike,
+    so beside six others a time on one line shrinks to less than its date, which it then cuts.
+    Stacked, the time is narrow enough to hold its width while the id folds."""
+    table = build(' ')
+    console.print(table if fits_terminal(table) else build('\n'))
+
+
 def render_snapshots_table(alias: str, metadata: TableMetadata, snapshots: list[dict]) -> None:
     """Snapshots newest first, with the refs that point at each one.
 
     The id shows in full and folds rather than truncating: every other verb accepts its tail as a
     handle, and an ellipsis would hide exactly the end you would retype. The refs column is what
     makes an unfamiliar list readable — it says which of these the table is actually on."""
-    table = Table(title=f'{alias} snapshots')
-    table.add_column('snapshot', overflow='fold')
-    table.add_column('when')
-    table.add_column('operation')
-    table.add_column('records ±')
-    table.add_column('total records', justify='right')
-    table.add_column('data files', justify='right')
-    table.add_column('refs')
-    for snapshot in snapshots:
-        churn = format_churn(summary_int(snapshot, 'added-records'), summary_int(snapshot, 'deleted-records'))
-        table.add_row(
-            str(snapshot.get('snapshot-id', '')),
-            snapshot_stamp(snapshot),
-            colored_operation(snapshot),
-            churn,
-            format_count(summary_int(snapshot, TOTAL_RECORDS)),
-            format_count(summary_int(snapshot, TOTAL_DATA_FILES)),
-            ', '.join(literal_markup(name) for name in refs_pointing_at(metadata, snapshot)),
-        )
-    console.print(table)
+
+    def build(gap: str) -> Table:
+        table = Table(title=f'{alias} snapshots')
+        table.add_column('snapshot', overflow='fold')
+        table.add_column('when', no_wrap=True)
+        table.add_column('operation', no_wrap=True)
+        table.add_column('records ±', overflow='fold')
+        table.add_column(f'total{gap}records', justify='right', no_wrap=True)
+        table.add_column('data files', justify='right', overflow='fold')
+        table.add_column('refs', overflow='fold')
+        for snapshot in snapshots:
+            churn = format_churn(summary_int(snapshot, 'added-records'), summary_int(snapshot, 'deleted-records'))
+            table.add_row(
+                str(snapshot.get('snapshot-id', '')),
+                snapshot_stamp(snapshot).replace(' ', gap, 1),
+                colored_operation(snapshot),
+                churn,
+                format_count(summary_int(snapshot, TOTAL_RECORDS)),
+                format_count(summary_int(snapshot, TOTAL_DATA_FILES)),
+                ', '.join(literal_markup(name) for name in refs_pointing_at(metadata, snapshot)),
+            )
+        return table
+
+    print_stacking_dates_where_narrow(build)
 
 
 def history_rows(metadata: TableMetadata, limit: int | None) -> list[dict]:
@@ -500,9 +516,8 @@ def render_history_table(alias: str, rows: list[dict]) -> None:
     table.add_column('operation')
     table.add_column('ancestor')
     for row in rows:
-        moment = row['timestamp']
         table.add_row(
-            moment.isoformat() if moment else '',
+            format_time(row['timestamp']),
             str(row['snapshot_id'] or ''),
             colored_operation_name(row['operation']),
             'yes' if row['is_current_ancestor'] else '[yellow]no[/yellow]',
@@ -550,12 +565,11 @@ def render_branches_table(alias: str, rows: list[dict]) -> None:
     table.add_column('current')
     table.add_column('retention')
     for row in rows:
-        moment = row['timestamp']
         table.add_row(
             literal_markup(row['name']),
             literal_markup(row['type']),
             str(row['snapshot_id'] or ''),
-            moment.isoformat() if moment else '',
+            format_time(row['timestamp']),
             'yes' if row['is_current'] else '',
             literal_markup(row['retention']),
         )
@@ -592,29 +606,32 @@ def render_files_table(alias: str, rows: list[dict]) -> None:
     column of blanks would crowd the numbers that moved. `--json` carries the counters either
     way, along with the position and equality breakdown this summarizes."""
     has_deletes = any(row['delete_files'] for row in rows)
-    table = Table(title=f'{alias} file layout')
-    table.add_column('snapshot', overflow='fold')
-    table.add_column('when')
-    table.add_column('operation')
-    table.add_column('data files', justify='right')
-    if has_deletes:
-        table.add_column('delete files', justify='right')
-    table.add_column('records', justify='right')
-    table.add_column('size', justify='right')
-    table.add_column('avg file', justify='right')
-    for row in rows:
-        moment = row['timestamp']
-        cells = [
-            str(row['snapshot_id'] or ''),
-            moment.isoformat() if moment else '',
-            colored_operation_name(row['operation']),
-            format_count(row['data_files']),
-        ]
+
+    def build(gap: str) -> Table:
+        table = Table(title=f'{alias} file layout')
+        table.add_column('snapshot', overflow='fold')
+        table.add_column('when', no_wrap=True)
+        table.add_column('operation', no_wrap=True)
+        table.add_column('data files', justify='right', overflow='fold')
         if has_deletes:
-            cells.append(format_count(row['delete_files']))
-        cells += [format_count(row['records']), format_bytes(row['total_bytes']), format_bytes(row['average_file_bytes'])]
-        table.add_row(*cells)
-    console.print(table)
+            table.add_column('delete files', justify='right', overflow='fold')
+        table.add_column('records', justify='right', no_wrap=True)
+        table.add_column('size', justify='right', overflow='fold')
+        table.add_column('avg file', justify='right', overflow='fold')
+        for row in rows:
+            cells = [
+                str(row['snapshot_id'] or ''),
+                format_time(row['timestamp']).replace(' ', gap, 1),
+                colored_operation_name(row['operation']),
+                format_count(row['data_files']),
+            ]
+            if has_deletes:
+                cells.append(format_count(row['delete_files']))
+            cells += [format_count(row['records']), format_bytes(row['total_bytes']), format_bytes(row['average_file_bytes'])]
+            table.add_row(*cells)
+        return table
+
+    print_stacking_dates_where_narrow(build)
 
 
 @dataclass(frozen=True)
