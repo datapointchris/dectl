@@ -237,7 +237,7 @@ def make_pipeline_app(name: str, pipeline: PipelineConfig, config: DectlConfig) 
     def list_resources(
         as_json: Annotated[bool, typer.Option('--json', help='Emit machine-readable JSON to stdout.')] = False,
     ) -> None:
-        """Show this pipeline's jobs, functions, and buckets with their real AWS names."""
+        """Show every resource this pipeline configures, with the real name behind each."""
         if as_json:
             emit_document('list', pipeline_to_dict(name, pipeline, config))
         else:
@@ -635,7 +635,7 @@ def show_env(
 def list_all(
     as_json: Annotated[bool, typer.Option('--json', help='Emit machine-readable JSON to stdout.')] = False,
 ) -> None:
-    """List every pipeline with its jobs, functions, and buckets (alias → AWS name)."""
+    """List every pipeline with each resource it configures and the real name behind it."""
     config = require_config(None)
 
     if as_json:
