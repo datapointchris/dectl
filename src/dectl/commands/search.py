@@ -29,18 +29,21 @@ def lambda_functions(client: Any) -> Iterator[Row]:
 
 
 def lambda_layers(client: Any) -> Iterator[Row]:
-    for layer in client.list_layers().get('Layers', []):
-        yield [layer['LayerName'], str(layer.get('LatestMatchingVersion', {}).get('Version', ''))]
+    for page in client.get_paginator('list_layers').paginate():
+        for layer in page.get('Layers', []):
+            yield [layer['LayerName'], str(layer.get('LatestMatchingVersion', {}).get('Version', ''))]
 
 
 def glue_jobs(client: Any) -> Iterator[Row]:
-    for name in client.list_jobs().get('JobNames', []):
-        yield [name]
+    for page in client.get_paginator('list_jobs').paginate():
+        for name in page.get('JobNames', []):
+            yield [name]
 
 
 def state_machines(client: Any) -> Iterator[Row]:
-    for machine in client.list_state_machines().get('stateMachines', []):
-        yield [machine['name'], machine.get('status', '')]
+    for page in client.get_paginator('list_state_machines').paginate():
+        for machine in page.get('stateMachines', []):
+            yield [machine['name'], machine.get('status', '')]
 
 
 def iam_roles(client: Any) -> Iterator[Row]:
