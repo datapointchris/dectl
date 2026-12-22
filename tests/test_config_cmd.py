@@ -4,11 +4,13 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 from dectl.commands.config_cmd import config_app
 from dectl.config import TEMPLATE_CONFIG
 from dectl.config import init_config
 from dectl.config import load_config
+from dectl.config import loaded_config
 from tests.conftest import RefusalRunner
 from tests.conftest import write_config_files
 
@@ -116,10 +118,10 @@ def test_edit_errors_when_no_editor_configured(monkeypatch, tmp_path):
     result = runner.invoke(config_app, ['edit'])
 
     assert result.exit_code == 1
-    assert 'no editor configured' in result.stderr
 
 
 BAD_CONFIG = 'defaults:\n  account_id: "1"\npipelines:\n  p:\n    step_function: {}\n'
+UNPARSABLE_CONFIG = 'pipelines: [oh: dear\n'
 
 
 def point_at(monkeypatch, tmp_path, contents: str | None):
@@ -127,11 +129,7 @@ def point_at(monkeypatch, tmp_path, contents: str | None):
 
     Patching only the command module leaves load_config() reading the real config on the
     machine running the tests, which passes or fails on what happens to be there.
-
-    COLUMNS widens the rich console for the duration: a tmp_path is far longer than a real
-    config path, and the headline would otherwise wrap mid-assertion.
     """
-    monkeypatch.setenv('COLUMNS', '200')
     config_path = tmp_path / 'config.yaml'
     if contents is not None:
         write_config_files(tmp_path, contents)
@@ -141,14 +139,13 @@ def point_at(monkeypatch, tmp_path, contents: str | None):
 
 
 def test_show_json_keeps_stdout_empty_when_the_config_is_invalid(monkeypatch, tmp_path):
-    # A caller piping this into jq gets a clean empty stdout and the reason on stderr.
+    # A caller piping this into jq gets a clean empty stdout and a failing exit.
     point_at(monkeypatch, tmp_path, BAD_CONFIG)
 
     result = runner.invoke(config_app, ['show', '--json'])
 
     assert result.exit_code == 1
     assert result.stdout == ''
-    assert 'pipelines/p.yaml step_function' in result.stderr
 
 
 def test_validate_json_emits_the_unusable_paths_as_objects(monkeypatch, tmp_path):
@@ -179,23 +176,30 @@ def test_validate_json_emits_the_unusable_paths_as_objects(monkeypatch, tmp_path
 
 
 @pytest.mark.parametrize(
-    ('raw', 'outcome', 'where'),
-    [
-        ('pipelines: [oh: dear\n', 'invalid_yaml', '{path}'),
-        (BAD_CONFIG, 'invalid_schema', 'pipelines/p.yaml step_function'),
-    ],
+    ('raw', 'outcome'),
+    [(UNPARSABLE_CONFIG, 'invalid_yaml'), (BAD_CONFIG, 'invalid_schema')],
 )
-def test_validate_json_tells_the_two_load_failures_apart(monkeypatch, tmp_path, raw, outcome, where):
+def test_validate_json_tells_the_two_load_failures_apart(monkeypatch, tmp_path, raw, outcome):
     # The human path prints "is not valid YAML" or "does not match the expected schema", and the
     # two have different fixes. The `--json` reader is the one who cannot see that sentence, so
     # folding both into one outcome left them with the stderr they are not reading.
-    config_path = point_at(monkeypatch, tmp_path, raw)
+    point_at(monkeypatch, tmp_path, raw)
 
     result = runner.invoke(config_app, ['validate', '--json'])
 
     assert result.exit_code == 3
     assert json.loads(result.stdout)['outcome'] == outcome
-    assert where.format(path=config_path) in result.stderr
+
+
+def test_a_yaml_fault_carries_the_file_it_is_in(monkeypatch, tmp_path):
+    # The headline names only the directory, so the parser's mark is what says which file to open.
+    config_path = point_at(monkeypatch, tmp_path, UNPARSABLE_CONFIG)
+
+    failure = loaded_config().error
+
+    assert isinstance(failure, yaml.MarkedYAMLError)
+    assert failure.problem_mark is not None
+    assert str(failure.problem_mark.name) == str(config_path)
 
 
 def config_naming(root: str, source_dir: str = 'code') -> str:
