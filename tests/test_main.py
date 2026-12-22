@@ -461,7 +461,7 @@ def test_the_root_env_and_no_input_reach_the_board(monkeypatch, tmp_path, argv, 
     [(True, True, True, False), (True, False, False, False), (False, True, False, True), (False, False, False, False)],
     ids=['terminal', 'piped', 'no-board', 'no-board-piped'],
 )
-def test_bare_dectl_opens_the_board_on_a_terminal_and_prints_help_and_a_hint_without(
+def test_bare_dectl_opens_the_board_on_a_terminal_and_hints_at_installing_it_without(
     monkeypatch, tmp_path, installed, terminal, opens, hint
 ):
     execs = place_board(monkeypatch, tmp_path, installed=installed, terminal=terminal)
@@ -470,5 +470,4 @@ def test_bare_dectl_opens_the_board_on_a_terminal_and_prints_help_and_a_hint_wit
 
     assert result.exit_code == 0
     assert execs == ([(['--dectl', THIS_DECTL], None)] if opens else [])
-    assert ('Usage:' in result.stdout) is not opens
     assert (dectl.main.BOARD_INSTALL_HINT in result.stderr) is hint
