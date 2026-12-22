@@ -487,7 +487,8 @@ keeps its own `schemaVersions` in `tui/dectlcli/runner.go`, and refuses any othe
   `console.print`. `success` and `info` stay on stdout because they are the answer.
 - **An AWS or Jenkins error no command catches ends on its own sentence, never a traceback.**
   `DectlGroup.invoke` catches `ClientError`, `BotoCoreError` and `JenkinsError`, prints the
-  message and exits 1.
+  message and exits 1. Missing credentials get a second line, `credentials_source`, naming the
+  profile setting that decided where dectl looked.
   A command that knows what a refusal means catches it first and says that instead, as
   `locate_metadata` does for a missing table.
 

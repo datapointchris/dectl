@@ -15,6 +15,7 @@ from typing import NoReturn
 import typer
 from botocore.exceptions import BotoCoreError
 from botocore.exceptions import ClientError
+from botocore.exceptions import NoCredentialsError
 from typer.core import TyperGroup
 
 from dectl import external_command
@@ -74,6 +75,15 @@ def require_config(scope: PipelineScope) -> DectlConfig:
         error(f'no config found at {CONFIG_PATH} — run "dectl config init" first')
         raise typer.Exit(1)
     return config
+
+
+def credentials_source() -> str:
+    """Where dectl looked for AWS credentials, which botocore's own sentence leaves out."""
+    config = loaded_config(()).config
+    profile = config.defaults.aws_profile if config else ''
+    if profile:
+        return f'defaults.aws_profile names the profile {profile!r}, which holds none. "dectl config edit" changes it.'
+    return 'defaults.aws_profile is unset, so only the default AWS credential chain was tried. "dectl config edit" sets it.'
 
 
 class DectlGroup(TyperGroup):
@@ -149,7 +159,8 @@ class DectlGroup(TyperGroup):
         """End on the remote's own sentence where AWS or Jenkins refused and no command said more.
 
         botocore's message names the operation, the error code and the resource, which is all a
-        traceback through botocore's frames would add. A `JenkinsError` names the request, and
+        traceback through botocore's frames would add. Missing credentials name none of those, so
+        the profile dectl used follows them. A `JenkinsError` names the request, and
         the status or transport failure it met. A command that knows what a refusal means
         catches it first and says that instead.
 
@@ -164,6 +175,8 @@ class DectlGroup(TyperGroup):
             raise typer.Exit(2 if exc.ambiguous else 1) from exc
         except (BotoCoreError, ClientError, JenkinsError) as exc:
             error(literal_markup(exc))
+            if isinstance(exc, NoCredentialsError):
+                error(literal_markup(credentials_source()))
             raise typer.Exit(1) from exc
 
 
