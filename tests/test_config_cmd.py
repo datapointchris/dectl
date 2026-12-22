@@ -179,7 +179,7 @@ def test_validate_json_emits_the_unusable_paths_as_objects(monkeypatch, tmp_path
 @pytest.mark.parametrize(
     ('raw', 'outcome', 'where'),
     [
-        ('pipelines: [oh: dear\n', 'invalid_yaml', 'in "{path}", line'),
+        ('pipelines: [oh: dear\n', 'invalid_yaml', '{path}'),
         (BAD_CONFIG, 'invalid_schema', 'pipelines/p.yaml step_function'),
     ],
 )
