@@ -599,10 +599,11 @@ Bucket names are checked on any machine. `script_bucket` and every entry under `
 name S3 accepts, as the active environment resolves it. A
 refused name is printed beside every arm of S3's naming rule, reserved prefixes and suffixes
 included. How each Glue script key is written is checked on any machine too. Whether a file is
-present needs a directory to look in, which `resolve_paths_from` supplies.
+present needs a directory to look in, which `resolve_paths_from` supplies. A clean verdict names
+each pipeline whose files it did not look for, because that pipeline sets none.
 
-`validate --json` emits `outcome` and `unusable_values`. The outcome separates a clean config from
-one that could not be read at all.
+`validate --json` emits `outcome`, `unusable_values` and `files_not_checked`, which lists those
+pipelines. The outcome separates a clean config from one that could not be read at all.
 
 ### `variables` — a value written once and used as `{name}` everywhere
 

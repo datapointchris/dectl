@@ -16,6 +16,7 @@ from dectl.config import init_config
 from dectl.config import loaded_config
 from dectl.config import pipeline_name_fault
 from dectl.config import pipelines_dir
+from dectl.config import pipelines_with_files_not_checked
 from dectl.config import report_config_error
 from dectl.config import template_files
 from dectl.env import describe_active_environment
@@ -25,6 +26,7 @@ from dectl.output import emit_document
 from dectl.output import emit_json
 from dectl.output import error
 from dectl.output import info
+from dectl.output import literal_markup
 from dectl.output import success
 from dectl.pipeline_view import pipeline_to_dict
 from dectl.pipeline_view import render_pipeline
@@ -207,11 +209,13 @@ def config_validate(
     itself, every glue script, every lambda source_dir and every sfn definition_file. A
     pipeline that names none is still checked for how its S3 keys are spelled and whether its
     bucket names are ones S3 accepts, both answerable on any machine; its files are not, since
-    they resolve from wherever you run dectl.
+    they resolve from wherever you run dectl. The verdict names each pipeline whose files it
+    did not check.
 
-    --json emits an object carrying `outcome` and `unusable_values`. The outcome separates a
-    clean config from one that could not be read at all, which an empty list alone folds
-    together — the detail of a load failure stays on stderr, where it has a renderer.
+    --json emits an object carrying `outcome`, `unusable_values` and `files_not_checked`, the
+    pipelines just described. The outcome separates a clean config from one that could not be
+    read at all, which an empty list alone folds together — the detail of a load failure stays
+    on stderr, where it has a renderer.
 
     0 is a clean config and 3 is everything else, because every fault this reports needs a
     person to edit the file — the convention reserves 1 for drift a tool's own `apply` clears,
@@ -230,19 +234,20 @@ def config_validate(
         invites a call site to guard against a return that cannot happen."""
         error(message)
         if as_json:
-            emit_json({'outcome': outcome, 'unusable_values': []})
+            emit_json({'outcome': outcome, 'unusable_values': [], 'files_not_checked': []})
         raise typer.Exit(NEEDS_A_PERSON_EXIT)
 
     config, failure = loaded_config()
     if failure is not None:
         report_config_error(failure)
         if as_json:
-            emit_json({'outcome': config_error_outcome(failure), 'unusable_values': []})
+            emit_json({'outcome': config_error_outcome(failure), 'unusable_values': [], 'files_not_checked': []})
         raise typer.Exit(NEEDS_A_PERSON_EXIT) from failure
     if config is None:
         refuse('no_config', f'no config found at {CONFIG_PATH} — run "dectl config init" to create one')
 
     problems = config_value_faults(config)
+    files_not_checked = pipelines_with_files_not_checked(config)
     if as_json:
         emit_json(
             {
@@ -261,6 +266,7 @@ def config_validate(
                     }
                     for p in problems
                 ],
+                'files_not_checked': files_not_checked,
             }
         )
         raise typer.Exit(NEEDS_A_PERSON_EXIT if problems else 0)
@@ -270,3 +276,5 @@ def config_validate(
         refuse_unusable_values(problems, exit_code=NEEDS_A_PERSON_EXIT)
 
     success(f'config in {CONFIG_PATH.parent} is valid')
+    if files_not_checked:
+        info(f'files not checked, because resolve_paths_from is not set: {literal_markup(", ".join(files_not_checked))}')

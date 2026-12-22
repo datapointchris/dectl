@@ -1017,6 +1017,11 @@ def config_value_faults(config: DectlConfig) -> list[UnusableValue]:
     return problems
 
 
+def pipelines_with_files_not_checked(config: DectlConfig) -> list[str]:
+    """Each pipeline that names files and no root, so `config_value_faults` never looks for them."""
+    return [name for name, pipeline in config.pipelines.items() if not pipeline.resolve_paths_from and declared_paths(pipeline)]
+
+
 def pipelines_dir() -> Path:
     return CONFIG_PATH.parent / 'pipelines'
 

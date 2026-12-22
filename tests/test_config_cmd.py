@@ -49,7 +49,8 @@ def test_validate_accepts_the_template(monkeypatch, tmp_path):
     result = runner.invoke(config_app, ['validate', '--json'])
 
     assert result.exit_code == 0
-    assert json.loads(result.stdout)['outcome'] == 'valid'
+    # The template leaves `resolve_paths_from` unset, and only this pipeline names files.
+    assert json.loads(result.stdout) == {'outcome': 'valid', 'unusable_values': [], 'files_not_checked': ['example-pipeline']}
 
 
 def test_edit_opens_config_yaml_bare_and_a_pipeline_file_by_name(monkeypatch, tmp_path):
@@ -173,6 +174,7 @@ def test_validate_json_emits_the_unusable_paths_as_objects(monkeypatch, tmp_path
                 'fault': 'absent',
             }
         ],
+        'files_not_checked': [],
     }
 
 
