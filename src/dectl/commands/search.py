@@ -9,6 +9,8 @@ from rich.table import Table
 
 from dectl.output import console
 from dectl.output import emit_json
+from dectl.output import info
+from dectl.output import literal_markup
 
 if TYPE_CHECKING:
     import boto3
@@ -115,6 +117,12 @@ def run_search(session: 'boto3.Session', keyword: str, region: str, as_json: boo
     if as_json:
         emit_json({'keyword': keyword, 'region': region, 'matches': matches})
         return
+
+    if not matches:
+        # A scan that failed leaves a row, so with none every service listed here was read whole.
+        regional = ', '.join(service for service, searcher in SEARCHERS.items() if searcher.regional)
+        everywhere = ', '.join(service for service, searcher in SEARCHERS.items() if not searcher.regional)
+        info(f'no name contains "{literal_markup(keyword)}" in {region} ({regional}) or in any region ({everywhere})')
 
     for service, rows in matches.items():
         table = Table(title=service, show_header=False, title_style='bold cyan')
