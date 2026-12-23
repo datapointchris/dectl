@@ -481,8 +481,9 @@ keeps its own `schemaVersions` in `tui/dectlcli/runner.go`, and refuses any othe
   naming a pipeline reads `config.yaml` and that file alone, so a broken or misnamed sibling
   leaves it working. `DectlGroup.get_command` answers the name with that read's failure instead
   of "No such command". A broken `config.yaml` takes every pipeline. Root help, `list`,
-  `reference`, `config show` and `config validate` read every file, so any file that does not
-  load stops them.
+  `reference`, `config show` and `config validate` read every file. When any file does not load,
+  `list`, `config show` and `config validate` refuse with the load error. Root help still prints,
+  naming no pipeline. `reference` still prints the grammar, and says that the config does not load.
 - **Typer's "Did you mean" reads only the attached commands**, which hold no pipeline a command
   has not named. `DectlGroup.resolve_command` refuses an unknown name itself and suggests from the
   directory listing too, so a typo reads no pipeline file. A resource word typed where the pipeline

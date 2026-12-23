@@ -83,9 +83,10 @@ region.
 **When a command is missing, run `dectl config validate`.** A command naming a pipeline reads
 `config.yaml` and that pipeline's file alone. So a pipeline file that does not load drops only that
 pipeline's commands, and typing its name prints the load error rather than "No such command". A
-`config.yaml` that does not load drops every pipeline. Root help and `dectl list` read every file,
-so any file that does not load empties them. The `config` commands keep working throughout. Unknown
-keys are errors, so a typo like `step_function:` fails here instead of being ignored.
+`config.yaml` that does not load drops every pipeline. Root help and `dectl list` read every file.
+When any file does not load, root help names no pipeline, and `dectl list` refuses with the load
+error. `config edit` and `config validate` keep working throughout. Unknown keys are errors, so a
+typo like `step_function:` fails here instead of being ignored.
 
 ## The grammar
 
