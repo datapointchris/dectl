@@ -181,9 +181,10 @@ because a rejected list renders as `['a']`, which rich would eat as a style tag.
 `shlex.split`s it, and resolves the binary with `shutil.which`, before writing anything. Bare, it
 opens `config.yaml`, seeding the template first if none exists. `config edit NAME` opens
 `pipelines/NAME.yaml`, writing `PIPELINE_STUB` first if it is absent. It and `payloads edit` hand
-the file over through `external_command.edit_file`. When the editor leaves a seeded file as it
-was, `edit_file` removes it, because an exit 0 alone does not say the person saved it. A non-zero
-exit raises a `Refusal` naming what the editor left.
+the file over through `external_command.edit_file`. When the editor leaves a new pipeline or payload
+file as it was seeded, `edit_file` removes it, because an exit 0 alone does not say the person saved
+it. The starter config that bare `config edit` writes stays, saved or not. A non-zero exit raises a
+`Refusal` naming what the editor left.
 
 ### Paths
 
