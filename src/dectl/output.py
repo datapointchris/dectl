@@ -5,8 +5,10 @@ import sys
 from typing import Any
 
 from rich.console import Console
+from rich.console import RenderableType
 from rich.markup import escape
 from rich.table import Table
+from rich.text import Text
 
 console = Console()
 # Everything that is not data goes here: warnings, and every message a command refuses with.
@@ -94,9 +96,22 @@ def warn(message: str) -> None:
     stderr_console.print(f'[yellow]warning:[/yellow] {message}')
 
 
+def displayed_width(cell: RenderableType) -> int:
+    """The columns a table cell of text takes on screen, with its markup left out."""
+    return (cell if isinstance(cell, Text) else Text.from_markup(str(cell))).cell_len
+
+
 def fits_terminal(table: Table) -> bool:
-    """Whether every row of the table prints whole on one line at the width the terminal reports."""
-    return console.measure(table, options=console.options.update_width(sys.maxsize)).maximum <= console.width
+    """Whether every row of the table prints whole on one line at the width the terminal reports.
+
+    Rich measures one row holding the widest cell of each column, which is as wide as the whole
+    table. Handed the table itself, it would lay out every cell here and again to print them. The
+    table's cells are text, in rich's default box."""
+    widest = Table()
+    for column in table.columns:
+        widest.add_column(column.header)
+    widest.add_row(*(max(column.cells, key=displayed_width, default='') for column in table.columns))
+    return console.measure(widest, options=console.options.update_width(sys.maxsize)).maximum <= console.width
 
 
 def format_time(moment: dt.datetime | None) -> str:
