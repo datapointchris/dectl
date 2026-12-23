@@ -1,4 +1,4 @@
-# forge-toolchain: 70
+# forge-toolchain: 71
 name: CI
 
 on:
@@ -41,9 +41,9 @@ jobs:
 
       - run: uv sync --all-extras --dev
 
-      # --with pytest, so a repo whose suite never declared pytest as a
-      # dependency still runs it rather than skipping it. A suite needing
-      # plugins declares those itself.
+      # pytest is the version the repo's uv.lock holds, checked by hash. A repo
+      # that declares no pytest in a group this syncs fails here, where uv finds
+      # no pytest to run.
       #
       # pytest exits 5 when it collects nothing, which is not a failure for a
       # repo that has no tests yet. Written explicitly rather than as an && chain
@@ -52,7 +52,7 @@ jobs:
       - name: Test
         run: |
           set +e
-          uv run --with pytest pytest
+          uv run pytest
           code=$?
           set -e
           if [ "$code" -eq 0 ] || [ "$code" -eq 5 ]; then exit 0; fi
