@@ -398,8 +398,10 @@ unique. The whole name is tried first, so a name that ends another's still finds
 matching several is an error listing them. The tail rather than the head, because a UUID's prefix
 carries the timestamp and little else.
 
-The tail search covers the same window `executions --limit` is capped at, so any row the table
-prints is reachable. An older execution has to be named in full, or by its ARN.
+The tail search reads the newest executions of any status on each recent version, as many as
+`executions --limit` allows. A row listed with `--status` can be older than those, and then takes its
+full name. A version older than the ones `--all-versions` scans is not searched at all. Unless it is
+the live version, its executions resolve only by the ARN that `executions --json` prints.
 
 `run` is qualified with `live_alias`, falling back to `$LATEST`. Lambda rejects an unqualified
 invoke of a durable function, because an execution is pinned to the version it starts on. A

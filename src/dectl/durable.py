@@ -58,10 +58,12 @@ VERSION_SWEEP_DEPTH = 10
 LISTS_AT_ONCE = 10
 
 # How many executions per version a tail match is looked for in, and the cap `executions --limit`
-# is held to. The two are one number on purpose: a tail is typed off a listing, so anything the
-# listing can print has to be inside the window the resolver searches. Let them drift and a tail
-# read off a long listing either fails to resolve or, worse, resolves to one of two candidates
-# because the other fell outside the window and the ambiguity was never seen.
+# is held to. The two are one number on purpose: a tail is typed off a listing, so an unfiltered
+# listing of a swept version prints nothing outside the window the resolver searches. Let them
+# drift and a tail read off a long listing either fails to resolve or, worse, resolves to one of
+# two candidates because the other fell outside the window and the ambiguity was never seen. The
+# search reads every status on the swept versions alone, so a row listed with --status, or from an
+# older version, can fall outside it.
 SUFFIX_SEARCH_LIMIT = 50
 
 

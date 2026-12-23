@@ -428,8 +428,9 @@ an older reader misread a document, raise its number in both places. The board k
 - **An execution's handle is a unique suffix of its name, never a row number.** A row number
   names a different execution under every `--status`, `--qualifier` or `--all-versions`. The
   table folds the name rather than truncating it, since the tail is what gets retyped.
-  `SUFFIX_SEARCH_LIMIT` is both the search window and the cap on `executions --limit`, so any
-  printed row is resolvable.
+  `SUFFIX_SEARCH_LIMIT` is both the cap on `executions --limit` and how many executions of any
+  status the tail search reads on each version `sweep_executions` scans. A row listed with
+  `--status`, or from a version past `VERSION_SWEEP_DEPTH`, can fall outside that search.
 - **`render_event` takes `hide_keys` with no default**, because a suppressed field leaves a record
   that still reads as complete. Only the durable `logs` suppresses. `operation_tag` returns only
   the keys it *rendered*, so no claimed key becomes unreachable.
