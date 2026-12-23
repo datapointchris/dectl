@@ -46,6 +46,8 @@ FAILED_EXECUTION_STATUSES = FINISHED_EXECUTION_STATUSES - {'SUCCEEDED'}
 
 TERMINAL_HISTORY_EVENTS = frozenset({'ExecutionSucceeded', 'ExecutionFailed', 'ExecutionTimedOut', 'ExecutionStopped'})
 
+# The most events GetDurableExecutionHistory returns in one page. Its default is 100.
+LARGEST_HISTORY_PAGE = 1000
 
 # How many published versions a sweep reaches back over. Executions are keyed by version, so a
 # function deployed often accumulates one bucket per deploy; the interesting ones are the newest.
@@ -371,7 +373,11 @@ def fetch_history(client, execution_arn: str, include_data: bool = True) -> list
     events: list[dict] = []
     marker = None
     while True:
-        kwargs: dict[str, Any] = {'DurableExecutionArn': execution_arn, 'IncludeExecutionData': include_data}
+        kwargs: dict[str, Any] = {
+            'DurableExecutionArn': execution_arn,
+            'IncludeExecutionData': include_data,
+            'MaxItems': LARGEST_HISTORY_PAGE,
+        }
         if marker:
             kwargs['Marker'] = marker
         resp = client.get_durable_execution_history(**kwargs)
@@ -387,9 +393,14 @@ def history_events_after(client, execution_arn: str, newest_shown: int, include_
     Read newest first, and paging stops at the first page reaching an event already shown. Event
     ids increment sequentially within an execution, so a poll of a running execution reads one
     page however long its history has grown. `fetch_history` reads forward, which a follower
-    would repeat in full on every poll, because the last page carries no marker to resume from."""
+    would repeat in full on every poll, because the last page carries no marker to resume from.
+
+    With nothing shown yet, the read covers the whole history, so it asks for the largest pages. A
+    later poll wants only the newest few events and takes the default page."""
     fresh: list[dict] = []
     kwargs: dict[str, Any] = {'DurableExecutionArn': execution_arn, 'IncludeExecutionData': include_data, 'ReverseOrder': True}
+    if newest_shown == 0:
+        kwargs['MaxItems'] = LARGEST_HISTORY_PAGE
     while True:
         resp = client.get_durable_execution_history(**kwargs)
         page = resp.get('Events', [])

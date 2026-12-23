@@ -149,6 +149,9 @@ def render_event(message: str, prefix: str, hide_keys: frozenset[str]) -> None:
 # Execution-history event types that mean the state machine run is over, so tailing can stop.
 TERMINAL_EXECUTION_EVENTS = frozenset({'ExecutionSucceeded', 'ExecutionFailed', 'ExecutionAborted', 'ExecutionTimedOut'})
 
+# The most events GetExecutionHistory returns in one page. Its default is 100.
+LARGEST_HISTORY_PAGE = 1000
+
 
 def render_history_event(event: dict) -> None:
     """Print one Step Functions execution-history event as a readable, colored line.
@@ -198,9 +201,14 @@ def execution_events_after(sfn_client, execution_arn: str, newest_shown: int) ->
     Functions numbers an execution's events from one in order, so a poll of a running execution
     reads one page however long its history has grown. Reading forward from the start fetched the
     whole history on every poll, because the last page of a forward read carries no token to
-    resume from."""
+    resume from.
+
+    With nothing shown yet, the read covers the whole history, so it asks for the largest pages. A
+    later poll wants only the newest few events and takes the default page."""
     fresh: list[dict] = []
     kwargs: dict = {'executionArn': execution_arn, 'reverseOrder': True}
+    if newest_shown == 0:
+        kwargs['maxResults'] = LARGEST_HISTORY_PAGE
     while True:
         resp = sfn_client.get_execution_history(**kwargs)
         page = resp.get('events', [])

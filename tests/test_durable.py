@@ -29,7 +29,7 @@ class FakeLambdaClient:
         self,
         executions: list[dict] | None = None,
         history: list[dict] | None = None,
-        history_page_size: int | None = None,
+        history_page_size: int = 1000,
         aliases: dict[str, str] | None = None,
         versions: list[str] | None = None,
     ) -> None:
@@ -77,8 +77,13 @@ class FakeLambdaClient:
     def get_durable_execution_history(self, **kwargs) -> dict:
         """One execution's history, served the way GetDurableExecutionHistory does."""
         self.history_calls.append(kwargs)
-        size = kwargs.get('MaxItems') or self.history_page_size
-        page, marker = history_page(self.history, reverse=kwargs.get('ReverseOrder', False), page_size=size, token=kwargs.get('Marker'))
+        page, marker = history_page(
+            self.history,
+            reverse=kwargs.get('ReverseOrder', False),
+            asked=kwargs.get('MaxItems'),
+            largest=self.history_page_size,
+            token=kwargs.get('Marker'),
+        )
         return {'Events': page} | ({'NextMarker': marker} if marker else {})
 
 

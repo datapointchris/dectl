@@ -46,15 +46,20 @@ class FakeSfnClient:
 
     `events` is the execution so far, and a test appends to it to model the execution running on."""
 
-    def __init__(self, events: list[dict], page_size: int | None = None) -> None:
+    def __init__(self, events: list[dict], page_size: int = 1000) -> None:
         self.events = events
         self.page_size = page_size
         self.history_calls: list[dict] = []
 
     def get_execution_history(self, **kwargs) -> dict:
         self.history_calls.append(kwargs)
-        size = kwargs.get('maxResults') or self.page_size
-        page, token = history_page(self.events, reverse=kwargs.get('reverseOrder', False), page_size=size, token=kwargs.get('nextToken'))
+        page, token = history_page(
+            self.events,
+            reverse=kwargs.get('reverseOrder', False),
+            asked=kwargs.get('maxResults'),
+            largest=self.page_size,
+            token=kwargs.get('nextToken'),
+        )
         return {'events': page} | ({'nextToken': token} if token else {})
 
 
