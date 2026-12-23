@@ -95,6 +95,20 @@ jobs:
         id: tui
         run: release/resolve-version --prefix tui/v --path tui >>"$GITHUB_OUTPUT"
 
+      # Where no version is due, the job that publishes one is skipped, so this
+      # job says so. That job says what became of a version.
+      - name: Say what the release did
+        if: steps.tui.outputs.tag == ''
+        env:
+          SUPERSEDED: ${{ steps.tui.outputs.superseded }}
+        run: |
+          outcome="nothing to release"
+          if [ "$SUPERSEDED" = true ]; then
+            outcome="left to a newer push"
+          fi
+          echo "release-outcome: ${outcome}"
+          echo "::notice::release-outcome: ${outcome}"
+
   tui-build:
     name: Build dectl-tui for ${{ matrix.goos }}/${{ matrix.goarch }}
     needs: tui-version
@@ -214,3 +228,18 @@ jobs:
         run: |
           release/publish-github-release "$TAG" dist/* --target "$GITHUB_SHA" --title "$TAG" \
             --notes-file "$RUNNER_TEMP/notes.md" --latest=false
+
+      # A program waiting on this commit finds the job by this step's name, and
+      # reads the plain line from its log. A person reads the notice on the
+      # run's page. The name and the prefix stay as they are, because those
+      # readers match them.
+      - name: Say what the release did
+        env:
+          SUPERSEDED: ${{ steps.tip.outputs.superseded }}
+        run: |
+          outcome="published ${TAG}"
+          if [ "$SUPERSEDED" = true ]; then
+            outcome="left to a newer push"
+          fi
+          echo "release-outcome: ${outcome}"
+          echo "::notice::release-outcome: ${outcome}"

@@ -8,6 +8,7 @@ Usage: resolve-version --prefix <prefix> [--push] --path <path>...
 
 Prints tag=, version= and previous= for one tag stream, such as tui/v or v,
 as lines GITHUB_OUTPUT takes. tag is empty where this commit releases nothing.
+superseded=true follows where a newer push releases this commit instead.
 
 - A tag of the stream already on this commit was cut by an earlier attempt.
   Without a published GitHub release it is named again, so this run finishes
@@ -119,6 +120,7 @@ tip=$(git ls-remote --exit-code origin "$GITHUB_REF" | cut -f1)
 if [ "$tip" != "$GITHUB_SHA" ]; then
   note "$GITHUB_REF is at $tip, past $GITHUB_SHA; the run for $tip releases these commits"
   emit ''
+  echo superseded=true
   exit 0
 fi
 
