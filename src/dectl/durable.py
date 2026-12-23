@@ -13,6 +13,7 @@ execution ARN that the SDK logger stamps on every record).
 """
 
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from botocore.exceptions import ClientError
@@ -49,6 +50,10 @@ TERMINAL_HISTORY_EVENTS = frozenset({'ExecutionSucceeded', 'ExecutionFailed', 'E
 # How many published versions a sweep reaches back over. Executions are keyed by version, so a
 # function deployed often accumulates one bucket per deploy; the interesting ones are the newest.
 VERSION_SWEEP_DEPTH = 10
+
+# How many of a sweep's list calls run at once. botocore keeps 10 connections to a service open
+# for each client by default, so a call beyond that would open one and throw it away.
+LISTS_AT_ONCE = 10
 
 # How many executions per version a tail match is looked for in, and the cap `executions --limit`
 # is held to. The two are one number on purpose: a tail is typed off a listing, so anything the
@@ -134,6 +139,26 @@ def list_executions(
     return client.list_durable_executions_by_function(**kwargs).get('DurableExecutions', [])
 
 
+def list_executions_across(
+    client,
+    function_name: str,
+    versions: list[str],
+    limit: int,
+    status: str | None = None,
+    name: str | None = None,
+) -> list[dict]:
+    """The executions `list_executions` finds on each of `versions`, in the order of `versions`.
+
+    The API filters by exactly one qualifier, so spanning versions takes a call for each. They share
+    nothing, so they run at once on the one client, which boto3 allows across threads."""
+
+    def on_version(version: str) -> list[dict]:
+        return list_executions(client, function_name, version, limit=limit, status=status, name=name)
+
+    with ThreadPoolExecutor(max_workers=LISTS_AT_ONCE) as pool:
+        return [execution for found in pool.map(on_version, versions) for execution in found]
+
+
 def sweep_executions(
     client,
     function_name: str,
@@ -144,13 +169,10 @@ def sweep_executions(
 ) -> tuple[list[dict], list[str]]:
     """List executions across recent versions, merged newest-first, with the versions scanned.
 
-    One list call per version is the only way to span them, since the API filters by exactly one
-    qualifier. Returning the scanned versions lets the caller say how far back it actually looked
-    rather than presenting a bounded search as an exhaustive one."""
+    Returning the scanned versions lets the caller say how far back it actually looked rather than
+    presenting a bounded search as an exhaustive one."""
     versions = recent_versions(client, function_name, depth=depth)
-    found: list[dict] = []
-    for version in versions:
-        found.extend(list_executions(client, function_name, version, limit=limit, status=status, name=name))
+    found = list_executions_across(client, function_name, versions, limit=limit, status=status, name=name)
     # Sorted on the epoch value, not the datetime: boto3 returns timezone-aware timestamps and a
     # naive fallback for the missing case would raise rather than sort.
     found.sort(key=started_at, reverse=True)
@@ -199,11 +221,8 @@ def execution_by_suffix(client, function_name: str, suffix: str, scanned: list[s
     prefix of one carries the timestamp and little else, while the tail is where the entropy is.
     Several matches is a usage error listing the candidates — picking the newest would resolve
     silently to something the caller did not name."""
-    candidates = []
-    for version in scanned:
-        for found in list_executions(client, function_name, version, limit=SUFFIX_SEARCH_LIMIT):
-            if str(found.get('DurableExecutionName', '')).endswith(suffix):
-                candidates.append(found)
+    listed = list_executions_across(client, function_name, scanned, limit=SUFFIX_SEARCH_LIMIT)
+    candidates = [found for found in listed if str(found.get('DurableExecutionName', '')).endswith(suffix)]
     if not candidates:
         raise Refusal(
             f'no durable execution named {suffix}, or ending in it',
