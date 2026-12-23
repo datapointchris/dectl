@@ -6,9 +6,9 @@ from dectl.env import substitute_env
 from dectl.env import warn_if_environment_had_no_effect
 from dectl.logs import lambda_log_group
 from dectl.logs import tail_log_groups
-from dectl.output import console
 from dectl.output import error
 from dectl.output import info
+from dectl.output import warn
 from dectl.session import make_session
 
 
@@ -55,7 +55,7 @@ def build_monitor_sources(pipeline: PipelineConfig) -> tuple[list[tuple[str, str
 def run_monitor(pipeline: PipelineConfig, config: DectlConfig) -> None:
     sources, warnings = build_monitor_sources(pipeline)
     for warning in warnings:
-        console.print(f'[yellow]{warning}[/yellow]')
+        warn(warning)
 
     if not sources:
         error('nothing to monitor — add lambdas/step_functions under this pipeline\'s "monitor" in config')

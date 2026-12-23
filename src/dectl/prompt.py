@@ -3,7 +3,7 @@ from collections.abc import Callable
 
 import typer
 
-from dectl.output import stderr_console
+from dectl.output import error
 
 
 def stdin_is_a_terminal() -> bool:
@@ -50,7 +50,7 @@ def confirm_or_exit(question: str, flag: str = '--yes') -> None:
     The refusal exits 2, the usage-error code: the same command succeeds once
     the caller adds the flag."""
     if not can_prompt():
-        stderr_console.print(f'[red]Refusing to prompt without an interactive terminal; pass [bold]{flag}[/bold][/red]')
+        error(f'Refusing to prompt without an interactive terminal; pass [bold]{flag}[/bold]')
         raise typer.Exit(2)
     if not typer.confirm(question):
         raise typer.Abort()

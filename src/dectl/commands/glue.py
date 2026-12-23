@@ -629,7 +629,7 @@ def make_glue_job_app(
             resp = glue.get_job_runs(JobName=job.name, MaxResults=1)
             recent = resp.get('JobRuns', [])
             if not recent:
-                info('no recent job runs found')
+                error('no recent job runs found')
                 raise typer.Exit(1)
             run_id = recent[0]['Id']
             info(f'using most recent run: {run_id}')
