@@ -4,6 +4,7 @@ import re
 import time
 
 from botocore.exceptions import ClientError
+from rich.console import RenderableType
 from rich.padding import Padding
 from rich.syntax import Syntax
 
@@ -94,12 +95,12 @@ def operation_tag(data: dict) -> tuple[str, frozenset[str]]:
     return str(name), frozenset({'operationName'})
 
 
-def render_event(message: str, prefix: str, hide_keys: frozenset[str]) -> None:
-    """Print a CloudWatch event, restructuring it when the whole message is a
-    JSON object. Structured logs (durable functions, python-json-logger) arrive
-    as one dense line with any traceback collapsed into a single \\n-escaped
-    field; this lifts the common fields into a header and re-expands tracebacks
-    into readable, syntax-highlighted frames. Anything else prints verbatim.
+def render_event(message: str, prefix: str, hide_keys: frozenset[str]) -> list[RenderableType]:
+    """A CloudWatch event as the lines and blocks `print_blocks` prints, restructured
+    when the whole message is a JSON object. Structured logs (durable functions,
+    python-json-logger) arrive as one dense line with any traceback collapsed into a
+    single \\n-escaped field; this lifts the common fields into a header and re-expands
+    tracebacks into readable, syntax-highlighted frames. Anything else stays verbatim.
 
     hide_keys drops fields that repeat unchanged on every record; pass an empty set to see the
     whole record. It has no default because the answer differs per caller and a wrong one is
@@ -108,11 +109,9 @@ def render_event(message: str, prefix: str, hide_keys: frozenset[str]) -> None:
     try:
         data = json.loads(text)
     except (json.JSONDecodeError, ValueError):
-        console.print(f'{prefix}{literal_markup(text)}')
-        return
+        return [f'{prefix}{literal_markup(text)}']
     if not isinstance(data, dict):
-        console.print(f'{prefix}{literal_markup(text)}')
-        return
+        return [f'{prefix}{literal_markup(text)}']
 
     timestamp = first_value(data, TIMESTAMP_KEYS)
     level = first_value(data, LEVEL_KEYS)
@@ -129,7 +128,7 @@ def render_event(message: str, prefix: str, hide_keys: frozenset[str]) -> None:
         header_parts.append(f'[magenta]{literal_markup(tag)}[/magenta]')
     if body:
         header_parts.append(literal_markup(body))
-    console.print(f'{prefix}{" ".join(header_parts)}' if header_parts else f'{prefix}{literal_markup(text)}')
+    blocks: list[RenderableType] = [f'{prefix}{" ".join(header_parts)}' if header_parts else f'{prefix}{literal_markup(text)}']
 
     # Hang the expanded fields under the header rather than at column 0, so a prefixed
     # record reads as one block instead of a labeled line followed by orphans.
@@ -141,9 +140,22 @@ def render_event(message: str, prefix: str, hide_keys: frozenset[str]) -> None:
             continue
         if key.lower() in TRACEBACK_KEYS and isinstance(value, str) and value.strip():
             frames = Syntax(strip_control_sequences(value), 'pytb', theme='ansi_dark', word_wrap=True)
-            console.print(Padding(frames, (0, 0, 0, indent_width)))
+            blocks.append(Padding(frames, (0, 0, 0, indent_width)))
         else:
-            console.print(f'{indent}  [bold]{literal_markup(key)}[/bold]: {literal_markup(str(value))}')
+            blocks.append(f'{indent}  [bold]{literal_markup(key)}[/bold]: {literal_markup(str(value))}')
+    return blocks
+
+
+def print_blocks(blocks: list[RenderableType]) -> None:
+    """Print blocks of log output, each starting a line of its own, in one rich call.
+
+    rich sets up its rendering again for each call, which costs about as much as a log line itself.
+    The blocks stay separate arguments rather than one joined string, because rich then parses each
+    one's markup alone. Joined, an open bracket in one line and a closing one in the next would read
+    as a tag, and rich would drop the text between them."""
+    # With no argument, rich prints a blank line.
+    if blocks:
+        console.print(*blocks, sep='\n')
 
 
 # Execution-history event types that mean the state machine run is over, so tailing can stop.
@@ -301,8 +313,8 @@ def render_merged(batch: list[tuple[int, str, str]]) -> None:
     stdout lines before the traceback. The err prefix is what makes that readable."""
     # Glue and monitor records carry none of the durable SDK's fields, and monitor interleaves
     # several sources, so nothing here is repetition worth hiding.
-    for _, prefix, message in sorted(batch, key=operator.itemgetter(0)):
-        render_event(message, prefix=prefix, hide_keys=frozenset())
+    ordered = sorted(batch, key=operator.itemgetter(0))
+    print_blocks([block for _, prefix, message in ordered for block in render_event(message, prefix=prefix, hide_keys=frozenset())])
 
 
 def tail_log_groups(logs_client, sources: list[tuple[str, str]], follow: bool = True) -> None:
@@ -444,8 +456,7 @@ def tail_lambda_logs(
         if cursor.missing and not reported_missing:
             reported_missing = True
             info(f'log group {log_group} does not exist')
-        for event in new_events:
-            render_event(event['message'], prefix='', hide_keys=hide_keys)
+        print_blocks([block for event in new_events for block in render_event(event['message'], prefix='', hide_keys=hide_keys)])
 
         if not new_events:
             if not follow:

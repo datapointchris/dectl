@@ -8,6 +8,7 @@ from dectl.logs import DURABLE_OPERATION_ID_KEYS
 from dectl.logs import GLUE_ERROR_LOG_GROUP
 from dectl.logs import GLUE_OUTPUT_LOG_GROUP
 from dectl.logs import operation_tag
+from dectl.logs import print_blocks
 from dectl.logs import render_event
 from dectl.logs import render_history_event
 from dectl.logs import render_merged
@@ -24,7 +25,7 @@ from tests.conftest import log_event
 
 def capture_event(message: str, prefix: str = '', hide_keys: frozenset[str] = frozenset()) -> str:
     with console.capture() as capture:
-        render_event(message, prefix=prefix, hide_keys=hide_keys)
+        print_blocks(render_event(message, prefix=prefix, hide_keys=hide_keys))
     return capture.get()
 
 
