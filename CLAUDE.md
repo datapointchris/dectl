@@ -296,11 +296,13 @@ other status raises one `JenkinsError`, so no call site checks a status. `build_
 reader of a refusal's status: it tells a build number the job lacks from a job Jenkins will not show.
 
 **A door imports its client when it opens, never at the top of a module.** boto3, `botocore.config`,
-`httpx2` and pyselfupdate are imported inside `make_session`, `make_invoke_client`,
-`jenkins_request` and the update paths, and elsewhere only under `TYPE_CHECKING`. Every command
-imports the modules that hold the doors, and most never open one, so a top-level import makes
-`reference`, `config`, `--help` and each TAB completion pay for it. `botocore.exceptions` is the
-exception: it is a few milliseconds, and the root group catches its errors.
+`httpx2` and pyselfupdate are imported inside `make_session`, the `default_client_config` it calls,
+`make_invoke_client`, `jenkins_request` and the update paths. `upload_scripts_and_update_job` in
+`glue.py` also imports `boto3.exceptions`, once its open session has already loaded boto3. Every
+other import of them is under `TYPE_CHECKING`. Every command imports the modules that hold the
+doors, and most never open one, so a top-level import makes `reference`, `config`, `--help` and each
+TAB completion pay for it. `botocore.exceptions` is the exception: it is a few milliseconds, and the
+root group catches its errors.
 
 ## The board: `tui/`, a Go program over dectl's `--json` reads
 
