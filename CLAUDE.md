@@ -201,8 +201,8 @@ docstring before changing either. What a new field or resource has to meet:
 - **Adding a path field to an existing resource is the whole edit.** Checking, resolution,
   `--json` and the printed row all come from the declaration. `resolved_paths` keys each path by
   the kind's word, then alias. `render_pipeline` prints every row's paths itself, and each
-  `--json` section reads its own word's share as `paths`. `s3`'s section carries no `paths` key,
-  because a bucket names no file.
+  `--json` section reads its own word's share as `paths`. The `s3` and `jenkins` sections carry no
+  `paths` key, because neither a bucket nor a Jenkins job names a file.
 - **A new `ConfigFault` needs one `FAULT_REPORTING` row**: its wording, whether it is about
   spelling, and its form line. `recovery_lines` derives from the rows, in row order.
   `test_every_fault_is_reported_in_full` fails on a missing row, or a spelling row with no form.
