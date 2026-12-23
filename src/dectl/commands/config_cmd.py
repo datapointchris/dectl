@@ -20,7 +20,6 @@ from dectl.config import pipelines_with_files_not_checked
 from dectl.config import report_config_error
 from dectl.config import template_files
 from dectl.env import describe_active_environment
-from dectl.output import Refusal
 from dectl.output import console
 from dectl.output import emit_document
 from dectl.output import emit_json
@@ -164,13 +163,7 @@ def config_edit(
         error(fault)
         raise typer.Exit(1)
 
-    try:
-        editor = external_command.editor_argv()
-    except Refusal as refused:
-        for line in refused.lines:
-            error(line)
-        raise typer.Exit(1) from refused
-
+    editor = external_command.editor_argv()
     path, seeded = CONFIG_PATH, None
     if pipeline is None and not CONFIG_PATH.exists():
         init_config()
@@ -182,12 +175,7 @@ def config_edit(
             seeded = PIPELINE_STUB.format(name=pipeline)
             path.write_text(seeded)
 
-    try:
-        kept = external_command.edit_file(editor, path, seeded=seeded)
-    except Refusal as refused:
-        for line in refused.lines:
-            error(line)
-        raise typer.Exit(1) from refused
+    kept = external_command.edit_file(editor, path, seeded=seeded)
     if seeded is not None:
         info(f'created {path}' if kept else f'nothing was saved, so there is no pipeline {pipeline}')
 

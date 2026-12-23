@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import typer
 import yaml
 
 from dectl.commands.config_cmd import config_app
@@ -11,6 +12,7 @@ from dectl.config import TEMPLATE_CONFIG
 from dectl.config import init_config
 from dectl.config import load_config
 from dectl.config import loaded_config
+from dectl.main import DectlGroup
 from tests.conftest import RefusalRunner
 from tests.conftest import write_config_files
 
@@ -115,7 +117,12 @@ def test_edit_errors_when_no_editor_configured(monkeypatch, tmp_path):
     monkeypatch.delenv('VISUAL', raising=False)
     monkeypatch.delenv('EDITOR', raising=False)
 
-    result = runner.invoke(config_app, ['edit'])
+    # The root group is what turns a Refusal into an exit.
+    root = typer.Typer(cls=DectlGroup)
+    root.callback()(lambda: None)
+    root.add_typer(config_app, name='config')
+
+    result = runner.invoke(root, ['config', 'edit'])
 
     assert result.exit_code == 1
 
