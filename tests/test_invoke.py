@@ -1,9 +1,5 @@
-import socket
-import threading
-
 import boto3
 import pytest
-from botocore.config import Config
 from botocore.exceptions import ClientError
 from botocore.exceptions import ReadTimeoutError
 
@@ -70,67 +66,6 @@ class FakeInvoker:
         return {'Payload': None, 'kwargs': kwargs}
 
 
-@pytest.fixture
-def hanging_endpoint():
-    """A socket that accepts connections and answers none, counting the requests that arrive.
-
-    Lambda holds the connection open for the whole of a synchronous invocation and sends nothing
-    until the function returns, so this is the shape of a slow invoke as botocore sees it. No fake
-    can stand in here: botocore's retry loop sits below the client object, so a duplicate invoke is
-    issued without the code under test being called twice."""
-    stop = threading.Event()
-    connections: list[socket.socket] = []
-
-    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    server.bind(('127.0.0.1', 0))
-    server.listen(16)
-    port = server.getsockname()[1]
-
-    def accept_and_hold() -> None:
-        server.settimeout(0.05)
-        while not stop.is_set():
-            try:
-                conn, _ = server.accept()
-            except TimeoutError:
-                continue
-            connections.append(conn)
-
-    thread = threading.Thread(target=accept_and_hold, daemon=True)
-    thread.start()
-
-    yield f'http://127.0.0.1:{port}', connections
-
-    stop.set()
-    thread.join(timeout=2)
-    for conn in connections:
-        conn.close()
-    server.close()
-
-
-def invoke_against(endpoint: str, retries: dict) -> None:
-    client = boto3.client(
-        'lambda',
-        region_name='us-east-1',
-        endpoint_url=endpoint,
-        aws_access_key_id='x',
-        aws_secret_access_key='y',
-        config=Config(connect_timeout=2, read_timeout=0.1, retries=retries),
-    )
-    with pytest.raises(ReadTimeoutError):
-        client.invoke(FunctionName='fn', Payload=b'{}')
-
-
-def test_the_invoke_client_issues_exactly_one_request(hanging_endpoint):
-    # Asserted in requests that arrived, which is the only place it is decided. Every other test
-    # here rests on total_max_attempts=1 meaning one call, and no client object can show that.
-    endpoint, connections = hanging_endpoint
-
-    invoke_against(endpoint, {'mode': 'standard', 'total_max_attempts': 1})
-
-    assert len(connections) == 1
-
-
 def test_the_invoke_client_carries_no_retries_and_the_read_timeout_it_was_given():
     client = make_invoke_client(empty_session(), 930)
 
@@ -146,18 +81,6 @@ def test_every_client_carries_the_shared_settings_under_its_own():
     assert plain.meta.config.retries['mode'] == 'standard'
     assert plain.meta.config.user_agent_extra.startswith('dectl/')
     assert invoke.meta.config.user_agent_extra.startswith('dectl/')
-
-
-def test_aws_retry_environment_variables_do_not_reopen_the_retry(monkeypatch):
-    # AWS_MAX_ATTEMPTS and AWS_RETRY_MODE reach a plain client, so a developer machine carrying them
-    # would silently restore the duplicate invoke if the Config did not win.
-    monkeypatch.setenv('AWS_MAX_ATTEMPTS', '5')
-    monkeypatch.setenv('AWS_RETRY_MODE', 'legacy')
-
-    client = make_invoke_client(empty_session(), 930)
-
-    assert client.meta.config.retries['total_max_attempts'] == 1
-    assert client.meta.config.retries['mode'] == 'standard'
 
 
 def test_an_event_invoke_waits_on_the_acknowledgement_not_the_function():

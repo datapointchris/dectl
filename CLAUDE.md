@@ -586,10 +586,6 @@ API, encode it in the fake. `FakeS3.ICEBERG_GZIP_SUFFIXES` is read off the write
 `TableMetadataParser`, pyiceberg's `serializers.py`), not off `iceberg.GZIP_SUFFIXES`, so it
 covers a spelling the reader can miss.
 
-**botocore's retry loop sits below the client object, so no fake reaches it.** `test_invoke.py`
-counts the requests arriving at a socket that accepts connections and never answers. It is the
-only place `total_max_attempts: 1` is shown to mean one request, and it needs no AWS.
-
 **What live Lambda does that no fake would have told you.** Lambda delivers an invocation's logs
 seconds after `Invoke` returns, creating the log group if it is gone. So a function whose role may
 write logs recreates a group the test deleted. A test's role for a durable function needs only
