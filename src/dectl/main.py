@@ -419,7 +419,7 @@ REFERENCE_SET_VERBS = [
 REFERENCE_GLOBAL = [
     'reference · env [--json] · list [--json] · search KEYWORD [--json] · update [--check]',
     'tui [--view TAB] [--once|--json]   (bare dectl on a terminal opens it)',
-    'config  init · show [--json] · path · example · edit · validate [--json]',
+    'config  init · show [--json] · path · example · edit [PIPELINE] · validate [--json]',
 ]
 
 
