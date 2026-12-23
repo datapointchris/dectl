@@ -320,8 +320,9 @@ dectl refuses these before it uploads anything:
 - `max_capacity` against a job Glue already sizes by workers
 - workers against a Python shell job
 
-Glue refuses each of them itself, but from `UpdateJob`. That runs after the scripts are uploaded,
-and its message names neither the job nor the config key.
+Glue refuses each of them itself, but from `UpdateJob`. That runs after the confirmation, and after
+the upload of any script the live job does not read yet. Its message names neither the job nor the
+config key.
 
 Migrating a DPU-sized Spark job to workers works, and the diff shows the DPU value leaving as the
 workers arrive. The reverse is refused. No Glue runtime takes `MaxCapacity` on a Spark job and

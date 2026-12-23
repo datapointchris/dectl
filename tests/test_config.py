@@ -168,8 +168,8 @@ def glue_job(**sizing):
 
 
 def test_a_job_sizing_itself_both_ways_is_refused_by_name():
-    # Glue refuses this too, but from UpdateJob, which the deploy runs after the scripts are
-    # already uploaded — and its message names neither the job nor the config key.
+    # Glue refuses this too, but from UpdateJob, which the deploy reaches only after its prompt —
+    # and its message names neither the job nor the config key.
     with pytest.raises(ValidationError) as raised:
         glue_job(max_capacity=1, worker_type='G.1X', number_of_workers=2)
 

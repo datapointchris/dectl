@@ -419,8 +419,8 @@ class GlueJobConfig(ResourceModel):
         Glue rejects both of these itself, and its message names neither the job nor the config
         key — the caller gets "Please do not set Max Capacity if using Worker Type and Number Of
         Workers" with nothing saying which of several jobs produced it. It also arrives from
-        UpdateJob, which the deploy runs after the script upload, so the answer is late as well
-        as unattributed.
+        UpdateJob, which the deploy runs after its prompt and after uploading any script the live
+        job does not read yet, so the answer is late as well as unattributed.
 
         This is a fact about the config alone. It needs no AWS call, no environment and no
         filesystem, which is what makes it a field validator rather than a `config validate`

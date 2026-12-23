@@ -34,7 +34,7 @@ class FakeGlueClient:
     A job sizes by DPU or by workers, and `UpdateJob` rejects a definition carrying each. Every
     assertion here about suppressing a derived `MaxCapacity` rests on that, so a fake that
     accepts both makes a build which forgot to drop one look identical to a build that dropped
-    it — and the difference is a deploy that fails after the scripts are already uploaded."""
+    it — and the difference is a deploy that fails after its prompt was answered."""
 
     def __init__(self, existing_job):
         self.existing_job = existing_job
