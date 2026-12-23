@@ -486,8 +486,8 @@ def installed_commit() -> str | None:
     """The git commit dectl was installed from, when it was installed from a ref.
 
     uv records the resolved commit in `direct_url.json` for any git install, a pinned
-    tag included, which is the install the README gives. A wheel from an index
-    carries no such file and gets None, so one implementation covers both."""
+    tag included. A wheel from an index carries no such file and gets None, and an
+    install from a local checkout gets None because its file names no commit."""
     try:
         text = importlib.metadata.distribution('dectl').read_text('direct_url.json')
     except importlib.metadata.PackageNotFoundError:

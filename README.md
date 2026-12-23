@@ -14,7 +14,7 @@ job stays the canonical deploy, and dectl queues its builds without deciding wha
 
 ```bash
 uv tool install --index https://pypi.ichrisbirch.com/simple/ dectl
-dectl --version     # the release, and the commit it was built from
+dectl --version     # the release; an install from git adds its commit
 ```
 
 Every release is published to that package index, and nothing else is. Name it on the install.
