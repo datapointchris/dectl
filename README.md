@@ -194,7 +194,8 @@ programs' versions rather than drawing a guess.
 
 Each of those documents is an object, and its `schema_version` says which shape it is. dectl
 raises the number on any change that an older reader would misread. When a read lists rows, it
-holds them under a field named for its verb. With no rows, that field holds `[]`:
+holds them under a field named for the rows, such as `runs` or `pipelines`. The read's file under
+`schemas/` names the field. With no rows, that field holds `[]`:
 
 ```bash
 dectl example-pipeline glue conform runs --json | jq '.runs[0].state'

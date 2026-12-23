@@ -546,7 +546,8 @@ def test_limit_zero_asks_for_no_rows_on_every_verb(verb, monkeypatch):
 
     assert result.exit_code == 0
     document = json.loads(result.stdout)
-    # A read the board decodes holds its rows under a field named for its verb.
+    # `snapshots` and `history` print an object whose field of rows shares the verb's word. The
+    # other verbs print the bare list.
     assert (document[verb] if isinstance(document, dict) else document) == []
 
 
