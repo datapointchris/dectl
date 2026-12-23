@@ -515,8 +515,11 @@ monitor:
 ```
 
 ```bash
-dectl example-pipeline monitor     # one line per event, prefixed and colored by its source
+dectl example-pipeline monitor     # each event, prefixed and colored by its source
 ```
+
+When an event is a JSON object, its time, level and message share the first line. Each other field
+goes on a line of its own under them, and a traceback goes on several.
 
 `monitor` is a pipeline-level command because it spans resources. It tails what the `monitor` block
 selects, so a pipeline of several functions reads end to end without opening each log. A state
