@@ -62,8 +62,9 @@ The factory returns the resource-level app (`glue`) and, for each configured ali
 a tree node, not an argument. Each verb command **closes over that alias's config** and resolves
 `{env}` at call time (`render_env_model` / `substitute_env`), never at import, since `--env` is
 not known until the command runs. An unknown alias is therefore a Typer "no such command" usage
-error, not a `resolve_*` failure. Each alias sub-app's `help=` doubles as an info panel (its
-resolved name, bucket, scripts). `glue.py` and `lambda_.py` are the reference implementations.
+error, not a `resolve_*` failure. Each alias sub-app's `help=` doubles as an info panel of what the
+config names (name, bucket, scripts). It shows `{env}` as written, because the panel is built before
+`--env` is parsed. `glue.py` and `lambda_.py` are the reference implementations.
 
 Aliases matter: users reference the short config keys (`raw`, `source-copy`), never the real AWS
 names. `dectl PIPELINE list` prints the alias → AWS-name mapping.
