@@ -292,8 +292,9 @@ func (b *Resources) resource(key string) (resource, bool) {
 	return resource{}, false
 }
 
-// Sources is gotermboard.Board's. While any row's newest run is under way, each row reads every
-// runningEvery rather than every rowsEvery.
+// Sources is gotermboard.Board's. While a row's newest run is under way, that row reads every
+// runningEvery rather than every rowsEvery. The others keep rowsEvery, because each read starts a
+// dectl process.
 func (b *Resources) Sources() []gotermboard.Refresher {
 	b.sync()
 	sources := []gotermboard.Refresher{b.s.environment}
@@ -301,13 +302,14 @@ func (b *Resources) Sources() []gotermboard.Refresher {
 		return append(sources, b.s.pipelines)
 	}
 	sources = append(sources, b.config)
-	running, now := b.anyRunning(), time.Now()
+	now := time.Now()
 	for _, r := range b.resources() {
 		row := b.rows[r.key()]
 		if row == nil {
 			continue
 		}
-		if running && now.Sub(row.Status().TriedAt) >= runningEvery {
+		runs := row.Value()
+		if len(runs) > 0 && !runs[0].finished && now.Sub(row.Status().TriedAt) >= runningEvery {
 			row.Force()
 		}
 		sources = append(sources, row)
@@ -324,15 +326,6 @@ func (b *Resources) Groupings() []string { return nil }
 func (b *Resources) Look(int) gotermboard.Look { return gotermboard.Look{NoSidePanel: true} }
 
 func (b *Resources) UnderWay() string { return b.underWay }
-
-func (b *Resources) anyRunning() bool {
-	for _, row := range b.rows {
-		if runs := row.Value(); len(runs) > 0 && !runs[0].finished {
-			return true
-		}
-	}
-	return false
-}
 
 // stateCode colors a run's state: yellow while it runs, then green or red by its outcome.
 func stateCode(x run) string {

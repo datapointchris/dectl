@@ -155,10 +155,10 @@ how to install the board.
 The pipelines tab lists each pipeline beside its count of each resource kind. `enter` opens one on
 the resources tab. That tab has a row for each entry of the pipeline's `list --json` `resources`,
 with its alias, its AWS name and its newest run. Each row reads again on a steady pace, and faster
-while any run is under way. `rowsEvery` and `runningEvery` in `tui/board/session.go` set the two
-paces. When a read fails, the board keeps the last rows and draws their age and the read's stderr
-under them. The header names the environment and its source. It draws the environment red outside
-`defaults.environment`.
+while its own newest run is under way. `rowsEvery` and `runningEvery` in `tui/board/session.go` set
+the two paces. When a read fails, the board keeps the last rows and draws their age and the read's
+stderr under them. The header names the environment and its source. It draws the environment red
+outside `defaults.environment`.
 
 dectl reads each resource's verbs off its command tree and lists them in the resource's entry. A
 key shows only on a row whose entry lists the key's verb.

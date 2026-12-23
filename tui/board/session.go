@@ -34,7 +34,7 @@ type Options struct {
 	StateDir string
 }
 
-// The paces of the reads. A row reads every rowsEvery, and every runningEvery while any row's
+// The paces of the reads. A row reads every rowsEvery, and every runningEvery while its own
 // newest run is under way.
 const (
 	rowsEvery    = 30 * time.Second
