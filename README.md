@@ -226,8 +226,8 @@ DECTL_ENV=staging dectl env                  # environment: staging  (from DECTL
 
 The priority is `--env`, then `DECTL_ENV`, then `defaults.environment` in the config, then `dev`.
 dectl substitutes `{env}` when a command runs, never when it builds the tree, because `--env` is not
-known until then. So `--help` and the alias panels show the raw `{env}` token. `--help` shows the
-config's environment as the default even when `DECTL_ENV` overrides it. Bare `dectl` prints the
+known until then. So `--help` and the alias panels show the raw `{env}` token. `--help` names no
+default environment. It gives the priority order and points at `dectl env`. Bare `dectl` prints the
 active environment and its source above the help, and `dectl env` prints it alone.
 
 The scheme assumes one AWS account across environments. Only the names change.
