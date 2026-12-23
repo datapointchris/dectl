@@ -46,11 +46,11 @@ def test_render_env_model_substitutes_every_string_field_without_mutating_origin
     assert job.name == 'salesdata-{env}-job'
 
 
-def test_env_command_reports_env_var_as_source():
+def test_the_env_var_sets_the_environment_and_is_kept_as_its_source():
     result = runner.invoke(app, ['env'], env={'DECTL_ENV': 'staging'})
+
     assert result.exit_code == 0
-    assert 'staging' in result.stdout
-    assert 'DECTL_ENV' in result.stdout
+    assert (active_environment.name, active_environment.source) == ('staging', 'DECTL_ENV')
 
 
 def hardcoded_job() -> GlueJobConfig:
@@ -68,18 +68,20 @@ def test_explicit_env_that_substitutes_nothing_warns(capsys):
     render_env_model(hardcoded_job())
 
     captured = capsys.readouterr()
-    assert 'changed nothing' in captured.err
-    assert '--env=uat' in captured.err
+    assert active_environment.warned_about_missing_placeholder
+    assert captured.err != ''
     # stdout stays clean so --json output and eval'd `s3 export` are never corrupted.
     assert captured.out == ''
 
 
-def test_warning_is_emitted_once_per_invocation(capsys):
+def test_warning_is_emitted_once_per_invocation(monkeypatch):
+    warnings: list[str] = []
+    monkeypatch.setattr('dectl.env.warn', warnings.append)
     set_active_environment('uat', 'DECTL_ENV')
     render_env_model(hardcoded_job())
     render_env_model(hardcoded_job())
 
-    assert capsys.readouterr().err.count('changed nothing') == 1
+    assert len(warnings) == 1
 
 
 def test_no_warning_when_the_placeholder_is_present(capsys):

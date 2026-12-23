@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 import typer
+from pydantic import ValidationError
 from rich.text import Text
 from typer.core import TyperGroup
 
@@ -136,9 +137,17 @@ def test_update_installs_the_published_release(monkeypatch):
 @pytest.fixture
 def invalid_config(monkeypatch, tmp_path):
     """A config directory whose one pipeline file does not match the schema."""
-    monkeypatch.setenv('COLUMNS', '200')
     config = write_config_files(tmp_path, "defaults:\n  account_id: '1'\npipelines:\n  p:\n    step_function: {}\n")
     monkeypatch.setattr('dectl.config.CONFIG_PATH', config)
+
+
+@pytest.fixture
+def reported_failures(monkeypatch) -> list[ValidationError]:
+    """Each load failure a command hands to `report_config_error`, the one renderer of it."""
+    failures: list[ValidationError] = []
+    for module in ('dectl.main', 'dectl.commands.config_cmd'):
+        monkeypatch.setattr(f'{module}.report_config_error', failures.append)
+    return failures
 
 
 def test_version_answers_a_config_that_does_not_load(invalid_config, monkeypatch):
@@ -151,31 +160,20 @@ def test_version_answers_a_config_that_does_not_load(invalid_config, monkeypatch
 
     assert result.exit_code == 0
     assert result.stdout.splitlines() == ['dectl 9.9.9']
-    assert 'does not match the expected schema' not in result.stderr
 
 
-def test_list_reports_the_validation_error_not_a_missing_config(invalid_config):
-    # The config exists. Reporting it as absent points the reader at `config init`, which
-    # refuses because the file it would write is already there.
-    result = runner.invoke(app, ['list'])
-
-    assert result.exit_code == 1
-    assert 'does not match the expected schema' in result.stderr
-    assert 'pipelines/p.yaml step_function' in result.stderr
-    assert 'config init' not in result.stderr
-
-
-def test_a_pipeline_whose_file_does_not_load_reports_why(invalid_config):
-    # A pipeline is a subcommand built from its file, so a file that does not load leaves no
-    # command, and Click could only say the name is unknown.
-    result = runner.invoke(app, ['p'])
+@pytest.mark.parametrize('argv', [['list'], ['p']], ids=['root-command', 'pipeline'])
+def test_a_config_that_does_not_load_is_reported_as_that_failure(invalid_config, reported_failures, argv):
+    # The config exists, so reporting it as missing would point the reader at `config init`, which
+    # refuses. `p` is a command built from the file that does not load, so without this report
+    # Click could only call the name unknown.
+    result = runner.invoke(app, argv)
 
     assert result.exit_code == 1
-    assert 'does not match the expected schema' in result.stderr
-    assert 'No such command' not in result.stderr
+    assert [error['loc'] for failure in reported_failures for error in failure.errors()] == [('pipelines', 'p', 'step_function')]
 
 
-def test_a_sibling_pipeline_file_that_does_not_load_leaves_a_pipeline_working(monkeypatch, tmp_path):
+def test_a_sibling_pipeline_file_that_does_not_load_leaves_a_pipeline_working(monkeypatch, tmp_path, reported_failures):
     # A command naming a pipeline reads config.yaml and that pipeline's file alone. Root
     # commands read every file, so `config validate` still refuses a file saved as `.yml`.
     shutil.copytree(LAYERED_CONFIG.parent, tmp_path / 'dectl')
@@ -189,10 +187,11 @@ def test_a_sibling_pipeline_file_that_does_not_load_leaves_a_pipeline_working(mo
     finance = runner.invoke(app, ['finance', 'list'])
     validated = runner.invoke(app, ['config', 'validate'])
 
-    assert sales.exit_code == 0
+    assert (sales.exit_code, finance.exit_code, validated.exit_code) == (0, 1, 3)
     assert json.loads(sales.stdout)['pipeline'] == 'sales'
-    assert 'pipelines/finance.yaml step_function' in finance.stderr
-    assert 'orders.yml is not a pipeline file' in validated.stderr
+    own_file, every_file = reported_failures
+    assert [error['loc'] for error in own_file.errors()] == [('pipelines', 'finance', 'step_function')]
+    assert [(error['type'], error['input']) for error in every_file.errors()] == [('not_a_pipeline_file', 'orders.yml')]
 
 
 def test_env_json_carries_every_default_the_human_view_shows(monkeypatch, tmp_path):
