@@ -150,8 +150,8 @@ def list_executions_across(
 ) -> list[dict]:
     """The executions `list_executions` finds on each of `versions`, in the order of `versions`.
 
-    A qualified listing covers one version, so spanning versions this way takes a call for each. They share
-    nothing, so they run at once on the one client, which boto3 allows across threads."""
+    A qualified listing covers one version, so spanning versions this way takes a call for each.
+    They share nothing, so they run at once on the one client, which boto3 allows across threads."""
 
     def on_version(version: str) -> list[dict]:
         return list_executions(client, function_name, version, limit=limit, status=status)
@@ -231,7 +231,7 @@ def executions_named(client, function_name: str, name: str) -> list[dict]:
 
 
 def execution_by_suffix(client, function_name: str, suffix: str, scanned: list[str]) -> dict:
-    """The one execution whose name ends with `suffix`, across the versions already swept.
+    """The one execution whose name ends with `suffix`, across the versions `scanned` names.
 
     Matched on the tail rather than the head because Lambda's generated names are UUIDs: a
     prefix of one carries the timestamp and little else, while the tail is where the entropy is.
