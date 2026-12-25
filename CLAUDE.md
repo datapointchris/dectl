@@ -424,12 +424,14 @@ an older reader misread a document, raise its number in both places. The board k
   stay two functions.** Each docstring says what Lambda refuses.
 - **Resolving the alias scopes the listing to one deploy.** `sweep_executions` lists every version
   up to `VERSION_SWEEP_DEPTH` and returns the versions it scanned, so callers report the span.
-  `executions --all-versions` uses it, and `resolve_execution` falls back to it.
+  `executions --all-versions` uses it, and `resolve_execution` falls back to it when given no
+  execution. Given a whole name, `executions_named` reads one unqualified listing instead. Lambda
+  refuses a name filter beside any qualifier.
 - **An execution's handle is a unique suffix of its name, never a row number.** A row number
   names a different execution under every `--status`, `--qualifier` or `--all-versions`. The
   table folds the name rather than truncating it, since the tail is what gets retyped.
   `SUFFIX_SEARCH_LIMIT` is both the cap on `executions --limit` and how many executions of any
-  status the tail search reads on each version `sweep_executions` scans. A row listed with
+  status the tail search reads on each version `recent_versions` names. A row listed with
   `--status`, or from a version past `VERSION_SWEEP_DEPTH`, can fall outside that search.
 - **`render_event` takes `hide_keys` with no default**, because a suppressed field leaves a record
   that still reads as complete. Only the durable `logs` suppresses. `operation_tag` returns only
@@ -595,6 +597,17 @@ once the update settles, so `PublishVersion` refuses it after the waiter with a
 `PreconditionFailedException`. A `CodeSha256` that no longer matches `$LATEST` is an
 `InvalidParameterValueException` whose message names both hashes.
 
+Measured on 2026-12-25 in us-east-2, by `test_lambda_integration.py` and probes beside it:
+
+- `ListDurableExecutionsByFunction` refuses `DurableExecutionName` beside any qualifier, given as
+  `Qualifier` or inside the function's name or ARN.
+- Unqualified, that listing spans every version, though the API reference says `$LATEST` alone.
+- The name filter matches whole names only.
+- The listing still reads `RUNNING` for under a second after a synchronous invoke returns the
+  result. `GetDurableExecution` reads `SUCCEEDED` at once.
+- `DeleteFunction` on a durable function returns at once. `GetFunction` then reads `Deleting` for
+  about 70 seconds.
+
 **Latency is invisible to any fake.** `test_glue_run_integration.py` runs a real Python Shell job
-against a wall-clock budget, and it is the only module that costs money. The deploy integration
-test never starts a run.
+against a wall-clock budget. Beside the few invocations in `test_lambda_integration.py`, it is the
+only module that costs money. The Glue deploy integration test never starts a run.
