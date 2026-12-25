@@ -31,6 +31,7 @@ from dectl.output import format_duration
 from dectl.output import format_time
 from dectl.output import info
 from dectl.output import literal_markup
+from dectl.output import stderr_console
 from dectl.run_outcome import run_fields
 
 EXECUTION_STATUS_COLORS = {
@@ -133,13 +134,10 @@ def list_executions(
     qualifier: str,
     limit: int = 10,
     status: str | None = None,
-    name: str | None = None,
 ) -> list[dict]:
     kwargs: dict[str, Any] = {'FunctionName': function_name, 'Qualifier': qualifier, 'MaxItems': limit}
     if status:
         kwargs['Statuses'] = [status]
-    if name:
-        kwargs['DurableExecutionName'] = name
     return client.list_durable_executions_by_function(**kwargs).get('DurableExecutions', [])
 
 
@@ -149,15 +147,14 @@ def list_executions_across(
     versions: list[str],
     limit: int,
     status: str | None = None,
-    name: str | None = None,
 ) -> list[dict]:
     """The executions `list_executions` finds on each of `versions`, in the order of `versions`.
 
-    The API filters by exactly one qualifier, so spanning versions takes a call for each. They share
+    A qualified listing covers one version, so spanning versions this way takes a call for each. They share
     nothing, so they run at once on the one client, which boto3 allows across threads."""
 
     def on_version(version: str) -> list[dict]:
-        return list_executions(client, function_name, version, limit=limit, status=status, name=name)
+        return list_executions(client, function_name, version, limit=limit, status=status)
 
     with ThreadPoolExecutor(max_workers=LISTS_AT_ONCE) as pool:
         return [execution for found in pool.map(on_version, versions) for execution in found]
@@ -168,7 +165,6 @@ def sweep_executions(
     function_name: str,
     limit: int = 10,
     status: str | None = None,
-    name: str | None = None,
     depth: int = VERSION_SWEEP_DEPTH,
 ) -> tuple[list[dict], list[str]]:
     """List executions across recent versions, merged newest-first, with the versions scanned.
@@ -176,7 +172,7 @@ def sweep_executions(
     Returning the scanned versions lets the caller say how far back it actually looked rather than
     presenting a bounded search as an exhaustive one."""
     versions = recent_versions(client, function_name, depth=depth)
-    found = list_executions_across(client, function_name, versions, limit=limit, status=status, name=name)
+    found = list_executions_across(client, function_name, versions, limit=limit, status=status)
     # Sorted on the epoch value, not the datetime: boto3 returns timezone-aware timestamps and a
     # naive fallback for the missing case would raise rather than sort.
     found.sort(key=started_at, reverse=True)
@@ -196,26 +192,42 @@ def resolve_execution(client, function_name: str, qualifier: str, execution: str
     unique. Omitting the argument takes the most recent execution, matching `glue logs` and
     `sfn logs`.
 
-    The tail is tried last, after both exact-name paths, so an execution whose full name happens
-    to end another's still wins itself. A tail matching several is an error naming them, never a
-    guess at which one was meant.
+    The tail is tried last, after the exact name, so an execution whose full name happens to end
+    another's still wins itself. A tail matching several is an error naming them, never a guess at
+    which one was meant.
 
-    A miss falls back to sweeping recent versions before giving up, because the version a name
-    ran under is not something you can be expected to know — and after a `deploy --publish` it is
-    no longer the one the alias points at."""
+    A name is looked up on every version at once, because the version it ran under is not
+    something you can be expected to know, and after a `deploy --publish` it is no longer the one
+    the alias points at. With no argument, a `qualifier` holding no execution falls back to
+    sweeping recent versions."""
     if execution and execution.startswith('arn:'):
         return client.get_durable_execution(DurableExecutionArn=execution)
 
-    matches = list_executions(client, function_name, qualifier, limit=1, name=execution)
-    if not matches:
-        matches, scanned = sweep_executions(client, function_name, limit=1, name=execution)
-        if matches:
-            info(f'found under version {version_of(matches[0])}')
-        elif execution:
-            matches = [execution_by_suffix(client, function_name, execution, scanned)]
-        else:
-            raise Refusal(f'no durable execution for {function_name} in versions {", ".join(scanned)}')
+    if execution:
+        matches = executions_named(client, function_name, execution)
+        if not matches:
+            matches = [execution_by_suffix(client, function_name, execution, recent_versions(client, function_name))]
+    else:
+        matches = list_executions(client, function_name, qualifier, limit=1)
+        if not matches:
+            matches, scanned = sweep_executions(client, function_name, limit=1)
+            if not matches:
+                raise Refusal(f'no durable execution for {function_name} in versions {", ".join(scanned)}')
+    if version_of(matches[0]) != qualifier:
+        # On stderr, because `history --json` prints the events on stdout after it.
+        stderr_console.print(f'found under version {version_of(matches[0])}')
     return client.get_durable_execution(DurableExecutionArn=matches[0]['DurableExecutionArn'])
+
+
+def executions_named(client, function_name: str, name: str) -> list[dict]:
+    """The execution named exactly `name`, on whichever version ran it.
+
+    Lambda refuses a name filter beside any qualifier, whether in `Qualifier` or in the function's
+    name or ARN. Unqualified, the listing spans every version, though the API reference says it
+    lists $LATEST alone. Both measured on 2026-12-25 in us-east-2. The filter matches whole names
+    only, so a tail goes to `execution_by_suffix`."""
+    found = client.list_durable_executions_by_function(FunctionName=function_name, DurableExecutionName=name, MaxItems=1)
+    return found.get('DurableExecutions', [])
 
 
 def execution_by_suffix(client, function_name: str, suffix: str, scanned: list[str]) -> dict:

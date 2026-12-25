@@ -22,8 +22,9 @@ STARTED = dt.datetime(2026, 7, 30, 12)
 class FakeLambdaClient:
     """Lambda stand-in for the durable execution APIs.
 
-    Executions are keyed by the version in their ARN, matching the service: a list call filters to
-    exactly one qualifier, which is what makes an alias unusable there."""
+    Executions are keyed by the version in their ARN, matching the service: a qualified list call
+    filters to that one version, which is what makes an alias unusable there, and an unqualified
+    one spans every version. A name filter beside a qualifier is refused."""
 
     def __init__(
         self,
@@ -53,12 +54,22 @@ class FakeLambdaClient:
     def list_durable_executions_by_function(self, **kwargs) -> dict:
         self.list_calls.append(kwargs)
         qualifier = kwargs.get('Qualifier')
+        if qualifier is not None and kwargs.get('DurableExecutionName'):
+            raise ClientError(
+                {
+                    'Error': {
+                        'Code': 'InvalidParameterValueException',
+                        'Message': 'Cannot filter by DurableExecutionName when both FunctionName and Qualifier are provided',
+                    }
+                },
+                'ListDurableExecutionsByFunction',
+            )
         if qualifier is not None and not (qualifier.startswith('$LATEST') or qualifier.isdigit()):
             raise ClientError(
                 {'Error': {'Code': 'InvalidParameterValueException', 'Message': 'cannot filter durable executions by alias'}},
                 'ListDurableExecutionsByFunction',
             )
-        matches = [e for e in self.executions if version_of(e) == qualifier]
+        matches = [e for e in self.executions if qualifier is None or version_of(e) == qualifier]
         if kwargs.get('DurableExecutionName'):
             matches = [e for e in matches if e['DurableExecutionName'] == kwargs['DurableExecutionName']]
         # The service narrows on Statuses too. Ignoring it here made a listing's scope
@@ -137,16 +148,7 @@ def test_resolve_execution_defaults_to_the_most_recent():
     assert client.list_calls[0]['Qualifier'] == '7'
 
 
-def test_resolve_execution_looks_up_a_bare_name():
-    client = FakeLambdaClient([execution('order-9'), execution('order-8')], aliases={'live': '7'})
-
-    found = resolve_execution(client, 'fn', '7', 'order-8')
-
-    assert found['DurableExecutionName'] == 'order-8'
-    assert client.list_calls[0]['DurableExecutionName'] == 'order-8'
-
-
-def test_resolve_execution_falls_back_to_older_versions_for_a_name():
+def test_resolve_execution_finds_a_name_on_an_older_version():
     # The name came from the console; which version ran it is not something you can be expected
     # to know, and after a deploy it is no longer the one the alias points at.
     client = FakeLambdaClient([execution('order-8', version='6')], versions=['$LATEST', '6', '7'])
