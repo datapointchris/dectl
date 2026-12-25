@@ -160,10 +160,6 @@ warn_return_any = false
 module = ["boto3.*", "botocore.*"]
 ignore_missing_imports = true
 
-# `standard` replaces the per-rule opt-outs repos used to accumulate; basedpyright
-# defaults to `recommended`, which turns every one of them back on. Named
-# `pyright` so both basedpyright and Pylance read it.
-
 [tool.pytest.ini_options]
 minversion = "8.0"
 testpaths = ["tests"]
@@ -187,6 +183,9 @@ uri-ignore-words-list = "*"
 enable_all = true
 ignore = ["FURB184"]
 
+# `standard` rather than basedpyright's `recommended` default, which turns on
+# rules the shared default leaves off. Named `pyright` so both basedpyright and
+# Pylance read it.
 [tool.pyright]
 typeCheckingMode = "standard"
 analyzeUnannotatedFunctions = true  # or pylance stops analyzing in vscode
