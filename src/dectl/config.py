@@ -50,11 +50,7 @@ from dectl.variables import file_and_key
 
 # libyaml's loader where PyYAML was built with it, as its wheels are. It parses a pipeline file
 # about eight times faster than the pure-Python one, and root help and `list` parse every file.
-SafeLoader: type[yaml.CSafeLoader | yaml.SafeLoader]
-try:
-    from yaml import CSafeLoader as SafeLoader
-except ImportError:
-    from yaml import SafeLoader
+SafeLoader = yaml.CSafeLoader if yaml.__with_libyaml__ else yaml.SafeLoader
 
 
 def config_home() -> Path:
