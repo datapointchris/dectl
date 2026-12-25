@@ -13,7 +13,6 @@ execution ARN that the SDK logger stamps on every record).
 """
 
 import time
-from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from botocore.exceptions import ClientError
@@ -50,22 +49,14 @@ TERMINAL_HISTORY_EVENTS = frozenset({'ExecutionSucceeded', 'ExecutionFailed', 'E
 # The most events GetDurableExecutionHistory returns in one page. Its default is 100.
 LARGEST_HISTORY_PAGE = 1000
 
-# How many published versions a sweep reaches back over. Executions are keyed by version, so a
-# function deployed often accumulates one bucket per deploy; the interesting ones are the newest.
-VERSION_SWEEP_DEPTH = 10
-
-# How many of a sweep's list calls run at once. botocore keeps 10 connections to a service open
-# for each client by default, so a call beyond that would open one and throw it away.
-LISTS_AT_ONCE = 10
-
-# How many executions per version a tail match is looked for in, and the cap `executions --limit`
-# is held to. The two are one number on purpose: a tail is typed off a listing, so an unfiltered
-# listing of a swept version prints nothing outside the window the resolver searches. Let them
-# drift and a tail read off a long listing either fails to resolve or, worse, resolves to one of
-# two candidates because the other fell outside the window and the ambiguity was never seen. The
-# search reads every status on the swept versions alone, so a row listed with --status, or from an
-# older version, can fall outside it.
-SUFFIX_SEARCH_LIMIT = 50
+# How many of the newest executions across every version a tail match is looked for in, and the
+# cap `executions --limit` is held to. It is the most one listing page returns. The two are one
+# number on purpose: a tail is typed off a listing, so an unfiltered `--all-versions` listing
+# prints nothing outside the window the resolver searches. Let them drift and a tail read off a
+# long listing either fails to resolve or, worse, resolves to one of two candidates because the
+# other fell outside the window and the ambiguity was never seen. A row listed with --status, or
+# on one version older than the window, can still fall outside it.
+SUFFIX_SEARCH_LIMIT = 1000
 
 
 def invoke_qualifier(fn: LambdaConfig) -> str:
@@ -89,8 +80,8 @@ def listing_qualifier(client, function_name: str, qualifier: str) -> str:
     filter durable executions by alias". (The API reference says Qualifier takes "the function
     version or alias"; for this operation that is wrong.) An alias therefore has to be resolved to
     the version it currently points at — which is also why `deploy --publish` appears to empty the
-    list: it moves the alias to a new version and the previous runs stay under the old one. That
-    is what sweep_executions is for."""
+    list: it moves the alias to a new version and the previous runs stay under the old one. A
+    listing given no qualifier reaches them, as `list_executions` says."""
     if is_version(qualifier):
         return qualifier
     try:
@@ -106,77 +97,28 @@ def epoch_millis(timestamp) -> int | None:
     return int(timestamp.timestamp() * 1000) if timestamp is not None else None
 
 
-def recent_versions(client, function_name: str, depth: int = VERSION_SWEEP_DEPTH) -> list[str]:
-    """The versions a sweep covers: the newest published ones, then $LATEST.
-
-    ListVersionsByFunction pages oldest-first, so the newest are at the end — a function published
-    on every deploy has hundreds of versions and only the last few still hold executions anyone is
-    looking for. $LATEST goes last because it only collects unpublished `run` invocations."""
-    versions: list[str] = []
-    marker = None
-    while True:
-        kwargs: dict[str, Any] = {'FunctionName': function_name, 'MaxItems': 50}
-        if marker:
-            kwargs['Marker'] = marker
-        resp = client.list_versions_by_function(**kwargs)
-        versions.extend(v['Version'] for v in resp.get('Versions', []))
-        marker = resp.get('NextMarker')
-        if not marker:
-            break
-
-    published = [version for version in versions if version != '$LATEST']
-    return published[-depth:][::-1] + ['$LATEST']
-
-
 def list_executions(
     client,
     function_name: str,
-    qualifier: str,
+    qualifier: str | None,
     limit: int = 10,
     status: str | None = None,
+    name: str | None = None,
 ) -> list[dict]:
-    kwargs: dict[str, Any] = {'FunctionName': function_name, 'Qualifier': qualifier, 'MaxItems': limit}
+    """The newest `limit` executions on `qualifier`, or on every version when it is None.
+
+    Unqualified, the listing spans every version, newest start first, though the API reference
+    says it lists $LATEST alone. Lambda refuses `name` beside a qualifier, whether in `Qualifier`
+    or in the function's name or ARN, and matches it against whole names only. Each was measured
+    on 2026-12-25 in us-east-2, over five versions."""
+    kwargs: dict[str, Any] = {'FunctionName': function_name, 'MaxItems': limit}
+    if qualifier is not None:
+        kwargs['Qualifier'] = qualifier
     if status:
         kwargs['Statuses'] = [status]
+    if name:
+        kwargs['DurableExecutionName'] = name
     return client.list_durable_executions_by_function(**kwargs).get('DurableExecutions', [])
-
-
-def list_executions_across(
-    client,
-    function_name: str,
-    versions: list[str],
-    limit: int,
-    status: str | None = None,
-) -> list[dict]:
-    """The executions `list_executions` finds on each of `versions`, in the order of `versions`.
-
-    A qualified listing covers one version, so spanning versions this way takes a call for each.
-    They share nothing, so they run at once on the one client, which boto3 allows across threads."""
-
-    def on_version(version: str) -> list[dict]:
-        return list_executions(client, function_name, version, limit=limit, status=status)
-
-    with ThreadPoolExecutor(max_workers=LISTS_AT_ONCE) as pool:
-        return [execution for found in pool.map(on_version, versions) for execution in found]
-
-
-def sweep_executions(
-    client,
-    function_name: str,
-    limit: int = 10,
-    status: str | None = None,
-    depth: int = VERSION_SWEEP_DEPTH,
-) -> tuple[list[dict], list[str]]:
-    """List executions across recent versions, merged newest-first, with the versions scanned.
-
-    Returning the scanned versions lets the caller say how far back it actually looked rather than
-    presenting a bounded search as an exhaustive one."""
-    versions = recent_versions(client, function_name, depth=depth)
-    found = list_executions_across(client, function_name, versions, limit=limit, status=status)
-    # Sorted on the epoch value, not the datetime: boto3 returns timezone-aware timestamps and a
-    # naive fallback for the missing case would raise rather than sort.
-    found.sort(key=started_at, reverse=True)
-    return found[:limit], versions
 
 
 def started_at(execution: dict) -> float:
@@ -196,53 +138,40 @@ def resolve_execution(client, function_name: str, qualifier: str, execution: str
     another's still wins itself. A tail matching several is an error naming them, never a guess at
     which one was meant.
 
-    A name is looked up on every version at once, because the version it ran under is not
-    something you can be expected to know, and after a `deploy --publish` it is no longer the one
-    the alias points at. With no argument, a `qualifier` holding no execution falls back to
-    sweeping recent versions."""
+    A name or a tail is looked up on every version at once, because the version it ran under is
+    not something you can be expected to know, and after a `deploy --publish` it is no longer the
+    one the alias points at. With no argument, a `qualifier` holding no execution falls back to the
+    newest on any version."""
     if execution and execution.startswith('arn:'):
         return client.get_durable_execution(DurableExecutionArn=execution)
 
     if execution:
-        matches = executions_named(client, function_name, execution)
+        matches = list_executions(client, function_name, None, limit=1, name=execution)
         if not matches:
-            matches = [execution_by_suffix(client, function_name, execution, recent_versions(client, function_name))]
+            matches = [execution_by_suffix(client, function_name, execution)]
     else:
-        matches = list_executions(client, function_name, qualifier, limit=1)
+        matches = list_executions(client, function_name, qualifier, limit=1) or list_executions(client, function_name, None, limit=1)
         if not matches:
-            matches, scanned = sweep_executions(client, function_name, limit=1)
-            if not matches:
-                raise Refusal(f'no durable execution for {function_name} in versions {", ".join(scanned)}')
+            raise Refusal(f'no durable execution for {function_name} on any version')
     if version_of(matches[0]) != qualifier:
         # On stderr, because `history --json` prints the events on stdout after it.
         stderr_console.print(f'found under version {version_of(matches[0])}')
     return client.get_durable_execution(DurableExecutionArn=matches[0]['DurableExecutionArn'])
 
 
-def executions_named(client, function_name: str, name: str) -> list[dict]:
-    """The execution named exactly `name`, on whichever version ran it.
-
-    Lambda refuses a name filter beside any qualifier, whether in `Qualifier` or in the function's
-    name or ARN. Unqualified, the listing spans every version, though the API reference says it
-    lists $LATEST alone. Both measured on 2026-12-25 in us-east-2. The filter matches whole names
-    only, so a tail goes to `execution_by_suffix`."""
-    found = client.list_durable_executions_by_function(FunctionName=function_name, DurableExecutionName=name, MaxItems=1)
-    return found.get('DurableExecutions', [])
-
-
-def execution_by_suffix(client, function_name: str, suffix: str, scanned: list[str]) -> dict:
-    """The one execution whose name ends with `suffix`, across the versions `scanned` names.
+def execution_by_suffix(client, function_name: str, suffix: str) -> dict:
+    """The one execution whose name ends with `suffix`, among the newest on every version.
 
     Matched on the tail rather than the head because Lambda's generated names are UUIDs: a
     prefix of one carries the timestamp and little else, while the tail is where the entropy is.
     Several matches is a usage error listing the candidates — picking the newest would resolve
     silently to something the caller did not name."""
-    listed = list_executions_across(client, function_name, scanned, limit=SUFFIX_SEARCH_LIMIT)
+    listed = list_executions(client, function_name, None, limit=SUFFIX_SEARCH_LIMIT)
     candidates = [found for found in listed if str(found.get('DurableExecutionName', '')).endswith(suffix)]
     if not candidates:
         raise Refusal(
             f'no durable execution named {suffix}, or ending in it',
-            f'searched the {SUFFIX_SEARCH_LIMIT} most recent on each of versions {", ".join(scanned)}',
+            f'searched the {SUFFIX_SEARCH_LIMIT} most recent across every version',
             'an older execution has to be named in full, or by its ARN',
         )
     if len(candidates) > 1:

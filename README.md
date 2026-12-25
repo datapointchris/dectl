@@ -400,10 +400,10 @@ unique. The whole name is tried first, so a name that ends another's still finds
 matching several is an error listing them. The tail rather than the head, because a UUID's prefix
 carries the timestamp and little else.
 
-The tail search reads the newest executions of any status on each recent version, as many as
-`executions --limit` allows. A row listed with `--status` can be older than those, and then takes its
-full name. A version older than the ones `--all-versions` scans is not searched at all. Unless it is
-the live version, its executions resolve only by the ARN that `executions --json` prints.
+The tail search reads the newest executions of any status across every version, as many as
+`executions --limit` allows. When a listing filters by `--status`, or names one older version, its
+rows can be older than those. Such a row then takes its full name. A full name resolves on any
+version.
 
 `run` is qualified with `live_alias`, falling back to `$LATEST`. Lambda rejects an unqualified
 invoke of a durable function, because an execution is pinned to the version it starts on. A
@@ -414,9 +414,9 @@ synchronous run waits for the whole execution and is capped at 15 minutes, so an
 execution starts, and listing by alias fails outright. dectl resolves `live_alias` to the version it
 points at, and the listing's title shows the resolution, such as `live → version 7`. So
 `deploy --publish` moves the listing to the version it published, and earlier runs drop out of it.
-`executions --all-versions` merges recent published versions and `$LATEST`, latest first, naming the
-versions it scanned. `history` and `logs` fall back to that sweep when a name is not under the live
-version. A name copied from the console resolves whichever deploy ran it.
+`executions --all-versions` lists every version at once, latest first. When the live version holds
+no execution, `history` and `logs` take the latest from that same listing. A name copied from the
+console resolves whichever deploy ran it.
 
 ## `sfn` — a definition pushed byte for byte as Terraform would render it
 

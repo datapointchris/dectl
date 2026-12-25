@@ -27,7 +27,6 @@ from dectl.durable import listing_qualifier
 from dectl.durable import render_execution_header
 from dectl.durable import render_executions_table
 from dectl.durable import resolve_execution
-from dectl.durable import sweep_executions
 from dectl.durable import tail_durable_history
 from dectl.env import render_env_model
 from dectl.env import substitute_env
@@ -391,7 +390,7 @@ def add_durable_verbs(fn_app: typer.Typer, pipeline_name: str, alias: str, confi
             'Examples:\n\n'
             f'dectl {pipeline_name} lambda {alias} executions\n\n'
             f'dectl {pipeline_name} lambda {alias} executions --status FAILED --limit 20\n\n'
-            f'dectl {pipeline_name} lambda {alias} executions --all-versions — across recent deploys'
+            f'dectl {pipeline_name} lambda {alias} executions --all-versions — across every deploy'
         ),
     )
     def executions(
@@ -415,7 +414,7 @@ def add_durable_verbs(fn_app: typer.Typer, pipeline_name: str, alias: str, confi
         ] = None,
         all_versions: Annotated[
             bool,
-            typer.Option('--all-versions', help='Merge executions across recent published versions, not just the live one.'),
+            typer.Option('--all-versions', help='List executions from every version, not just the live one.'),
         ] = False,
         as_json: Annotated[bool, typer.Option('--json', help='Emit machine-readable JSON to stdout.')] = False,
     ) -> None:
@@ -425,7 +424,7 @@ def add_durable_verbs(fn_app: typer.Typer, pipeline_name: str, alias: str, confi
         version when the execution starts, so an alias cannot be listed directly and is resolved
         here to whatever version it currently points at. That means `deploy --publish` moves the
         listing to the new version and leaves earlier runs under the old one; `--all-versions`
-        merges recent versions to find them.
+        lists every version at once to find them.
         """
 
         fn = resolved()
@@ -436,8 +435,7 @@ def add_durable_verbs(fn_app: typer.Typer, pipeline_name: str, alias: str, confi
         if limit == 0:
             found, scope = [], qualifier or invoke_qualifier(fn)
         elif all_versions:
-            found, scanned = sweep_executions(client, fn.name, limit=limit, status=status)
-            scope = f'versions {", ".join(scanned)}'
+            found, scope = list_executions(client, fn.name, None, limit=limit, status=status), 'every version'
         else:
             asked = qualifier or invoke_qualifier(fn)
             version = listing_qualifier(client, fn.name, asked)

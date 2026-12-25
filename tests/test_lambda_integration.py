@@ -201,7 +201,8 @@ def test_a_durable_run_is_listed_on_its_version_and_its_history_is_found_after_t
     session, lambda_role_arn, tmp_path, monkeypatch
 ):
     """Only Lambda says which version an execution started through the alias records, and
-    whether a run from before the next publish is still reachable by its name."""
+    whether a run from before the next publish is still reachable by its name, by a tail of it,
+    and as the newest run."""
     client = session.client('lambda')
     execution_name = f'it-{uuid.uuid4().hex[:8]}'
 
@@ -232,9 +233,14 @@ def test_a_durable_run_is_listed_on_its_version_and_its_history_is_found_after_t
         assert republished.exit_code == 0, republished.stderr
         assert client.get_alias(FunctionName=name, Name='live')['FunctionVersion'] == '3'
 
-        # The live version now holds no execution, so the name is found by the sweep.
-        after = runner.invoke(app, ['fn', 'history', execution_name, '--json'])
+        # The live version now holds no execution, so each read has to reach version 2.
+        everywhere = runner.invoke(app, ['fn', 'executions', '--all-versions', '--json'])
+        assert everywhere.exit_code == 0, everywhere.stderr
+        assert [row['arn'] for row in json.loads(everywhere.stdout)['executions']] == [execution['arn']]
 
-        assert after.exit_code == 0, after.stderr
-        assert json.loads(after.stdout) == json.loads(before.stdout)
-        assert 'found under version 2' in after.stderr
+        for handle in ([execution_name], [execution_name[-6:]], []):
+            after = runner.invoke(app, ['fn', 'history', *handle, '--json'])
+
+            assert after.exit_code == 0, after.stderr
+            assert json.loads(after.stdout) == json.loads(before.stdout)
+            assert 'found under version 2' in after.stderr

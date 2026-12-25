@@ -9,7 +9,6 @@ from dectl.durable import listing_qualifier
 from dectl.durable import render_durable_event
 from dectl.durable import render_execution_header
 from dectl.durable import resolve_execution
-from dectl.durable import sweep_executions
 from dectl.durable import tail_durable_history
 from dectl.durable import version_of
 from dectl.output import Refusal
@@ -24,7 +23,8 @@ class FakeLambdaClient:
 
     Executions are keyed by the version in their ARN, matching the service: a qualified list call
     filters to that one version, which is what makes an alias unusable there, and an unqualified
-    one spans every version. A name filter beside a qualifier is refused."""
+    one spans every version. Either lists the newest start first. A name filter beside a qualifier
+    is refused."""
 
     def __init__(
         self,
@@ -32,13 +32,11 @@ class FakeLambdaClient:
         history: list[dict] | None = None,
         history_page_size: int = 1000,
         aliases: dict[str, str] | None = None,
-        versions: list[str] | None = None,
     ) -> None:
         self.executions = executions or []
         self.history = history or []
         self.history_page_size = history_page_size
         self.aliases = aliases or {}
-        self.versions = versions or ['$LATEST', '1']
         self.list_calls: list[dict] = []
         self.get_calls: list[dict] = []
         self.history_calls: list[dict] = []
@@ -47,9 +45,6 @@ class FakeLambdaClient:
         if Name not in self.aliases:
             raise ClientError({'Error': {'Code': 'ResourceNotFoundException', 'Message': 'no alias'}}, 'GetAlias')
         return {'FunctionVersion': self.aliases[Name]}
-
-    def list_versions_by_function(self, **kwargs) -> dict:
-        return {'Versions': [{'Version': version} for version in self.versions]}
 
     def list_durable_executions_by_function(self, **kwargs) -> dict:
         self.list_calls.append(kwargs)
@@ -70,6 +65,7 @@ class FakeLambdaClient:
                 'ListDurableExecutionsByFunction',
             )
         matches = [e for e in self.executions if qualifier is None or version_of(e) == qualifier]
+        matches.sort(key=lambda e: e['StartTimestamp'], reverse=True)
         if kwargs.get('DurableExecutionName'):
             matches = [e for e in matches if e['DurableExecutionName'] == kwargs['DurableExecutionName']]
         # The service narrows on Statuses too. Ignoring it here made a listing's scope
@@ -121,21 +117,19 @@ def test_listing_qualifier_exits_when_the_alias_does_not_exist():
         listing_qualifier(client, 'fn', 'live')
 
 
-def test_sweep_merges_versions_newest_execution_first():
+def test_resolve_execution_falls_back_to_the_newest_on_any_version():
     # After a deploy --publish the alias points at a new version, leaving the previous run's
-    # executions under the old one; a sweep is what finds them again.
+    # executions under the old ones.
     client = FakeLambdaClient(
         [
             execution('old-run', version='6', started=dt.datetime(2026, 7, 30, 10)),
             execution('new-run', started=dt.datetime(2026, 7, 30, 12)),
-        ],
-        versions=['$LATEST', '6', '7'],
+        ]
     )
 
-    found, scanned = sweep_executions(client, 'fn', limit=10)
+    found = resolve_execution(client, 'fn', '8')
 
-    assert [e['DurableExecutionName'] for e in found] == ['new-run', 'old-run']
-    assert scanned == ['7', '6', '$LATEST']
+    assert found['DurableExecutionName'] == 'new-run'
 
 
 def test_resolve_execution_defaults_to_the_most_recent():
@@ -151,7 +145,7 @@ def test_resolve_execution_defaults_to_the_most_recent():
 def test_resolve_execution_finds_a_name_on_an_older_version():
     # The name came from the console; which version ran it is not something you can be expected
     # to know, and after a deploy it is no longer the one the alias points at.
-    client = FakeLambdaClient([execution('order-8', version='6')], versions=['$LATEST', '6', '7'])
+    client = FakeLambdaClient([execution('order-8', version='6')])
 
     found = resolve_execution(client, 'fn', '7', 'order-8')
 
@@ -247,10 +241,7 @@ def test_tail_durable_history_prints_a_growing_execution_once_in_order(monkeypat
 
 def test_resolve_execution_takes_a_unique_tail_of_the_name():
     # Lambda names an unnamed execution with a UUID; its tail is the only part anyone retypes.
-    client = FakeLambdaClient(
-        [execution('090c4189-b18b-4296-9d0c-cfd01dc3a122'), execution('7f2a9c31-4d5e-4a1b-9c8d-2e3f4a5b6c7d')],
-        versions=['$LATEST', '7'],
-    )
+    client = FakeLambdaClient([execution('090c4189-b18b-4296-9d0c-cfd01dc3a122'), execution('7f2a9c31-4d5e-4a1b-9c8d-2e3f4a5b6c7d')])
 
     found = resolve_execution(client, 'fn', '7', 'cfd01dc3a122')
 
@@ -259,7 +250,7 @@ def test_resolve_execution_takes_a_unique_tail_of_the_name():
 
 def test_resolve_execution_prefers_a_whole_name_over_a_tail_of_another():
     # 'run-7' is both a name and the tail of 'nightly-run-7'. The exact name wins itself.
-    client = FakeLambdaClient([execution('nightly-run-7'), execution('run-7')], versions=['$LATEST', '7'])
+    client = FakeLambdaClient([execution('nightly-run-7'), execution('run-7')])
 
     found = resolve_execution(client, 'fn', '7', 'run-7')
 
@@ -268,7 +259,7 @@ def test_resolve_execution_prefers_a_whole_name_over_a_tail_of_another():
 
 def test_an_ambiguous_tail_is_a_usage_error_naming_the_candidates():
     # Picking the newest would resolve silently to something the caller did not name.
-    client = FakeLambdaClient([execution('batch-alpha-99'), execution('batch-beta-99')], versions=['$LATEST', '7'])
+    client = FakeLambdaClient([execution('batch-alpha-99'), execution('batch-beta-99')])
 
     with pytest.raises(Refusal) as raised:
         resolve_execution(client, 'fn', '7', '99')

@@ -422,17 +422,17 @@ an older reader misread a document, raise its number in both places. The board k
   unwrapped, while history events wrap it in a `Payload`/`Truncated` envelope.
 - **Invoking and listing need different qualifiers, so `invoke_qualifier` and `listing_qualifier`
   stay two functions.** Each docstring says what Lambda refuses.
-- **Resolving the alias scopes the listing to one deploy.** `sweep_executions` lists every version
-  up to `VERSION_SWEEP_DEPTH` and returns the versions it scanned, so callers report the span.
-  `executions --all-versions` uses it, and `resolve_execution` falls back to it when given no
-  execution. Given a whole name, `executions_named` reads one unqualified listing instead. Lambda
-  refuses a name filter beside any qualifier.
+- **Resolving the alias scopes the listing to one deploy.** When `list_executions` is given no
+  qualifier, its listing spans every version. `executions --all-versions` reads that listing.
+  `resolve_execution` reads it for a name, for a tail, and for the newest run once the live
+  version holds none. Lambda refuses a name filter beside any qualifier.
 - **An execution's handle is a unique suffix of its name, never a row number.** A row number
   names a different execution under every `--status`, `--qualifier` or `--all-versions`. The
   table folds the name rather than truncating it, since the tail is what gets retyped.
-  `SUFFIX_SEARCH_LIMIT` is both the cap on `executions --limit` and how many executions of any
-  status the tail search reads on each version `recent_versions` names. A row listed with
-  `--status`, or from a version past `VERSION_SWEEP_DEPTH`, can fall outside that search.
+  `SUFFIX_SEARCH_LIMIT` caps `executions --limit`. The tail search reads that many of the newest
+  executions, across every version and of any status. When a listing
+  filters by `--status`, or names one version older than that window, its rows can fall outside
+  the search.
 - **`render_event` takes `hide_keys` with no default**, because a suppressed field leaves a record
   that still reads as complete. Only the durable `logs` suppresses. `operation_tag` returns only
   the keys it *rendered*, so no claimed key becomes unreachable.
@@ -602,6 +602,8 @@ Measured on 2026-12-25 in us-east-2, by `test_lambda_integration.py` and probes 
 - `ListDurableExecutionsByFunction` refuses `DurableExecutionName` beside any qualifier, given as
   `Qualifier` or inside the function's name or ARN.
 - Unqualified, that listing spans every version, though the API reference says `$LATEST` alone.
+  Over five versions, it returned the newest start first whatever the version. `MaxItems` capped
+  a page, `NextMarker` paged on, and `Statuses` still filtered.
 - The name filter matches whole names only.
 - The listing still reads `RUNNING` for under a second after a synchronous invoke returns the
   result. `GetDurableExecution` reads `SUCCEEDED` at once.
