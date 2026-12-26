@@ -202,12 +202,10 @@ def config_validate(
 
     --json emits an object carrying `outcome`, `unusable_values` and `files_not_checked`, the
     pipelines just described. The outcome separates a clean config from one that could not be
-    read at all, which an empty list alone folds together — the detail of a load failure stays
-    on stderr, where it has a renderer.
+    read at all. The detail of a load error goes to stderr.
 
-    0 is a clean config and 3 is everything else, because every fault this reports needs a
-    person to edit the file — the convention reserves 1 for drift a tool's own `apply` clears,
-    and dectl has no `apply`. Which kind of fault it was is `outcome`, not the exit code.
+    Exits 0 when the config is clean and 3 when it needs an edit. `outcome` says which kind of
+    fault it was.
     """
 
     def refuse(outcome: str, message: str) -> NoReturn:
