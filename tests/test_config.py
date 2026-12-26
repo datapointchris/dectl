@@ -192,6 +192,28 @@ def test_half_a_worker_pair_is_refused_naming_the_other_half(named, missing):
     assert missing in str(raised.value)
 
 
+@pytest.mark.parametrize(
+    'url, opted_in, accepted',
+    [
+        ('http://jenkins.example.com:8080', False, False),
+        ('http://jenkins.example.com:8080', True, True),
+        ('http://localhost:8080', False, True),
+        ('http://127.0.0.1:8080', False, True),
+        ('http://[::1]:8080', False, True),
+        ('https://jenkins.example.com', False, True),
+    ],
+)
+def test_a_plain_http_jenkins_url_is_refused_unless_loopback_or_opted_in(url, opted_in, accepted):
+    # Every Jenkins request carries the token as basic auth, so this is whether it can go out in cleartext.
+    fields = {'url': url, 'user': 'u', 'token': 't', 'send_token_over_plain_http': opted_in}
+    if accepted:
+        JenkinsConfig.model_validate(fields)
+        return
+    with pytest.raises(ValidationError) as raised:
+        JenkinsConfig.model_validate(fields)
+    assert raised.value.errors()[0]['input'] == fields
+
+
 def validation_error_for(raw) -> ValidationError:
     """The real exception a bad config produces, since the renderer walks `.errors()`."""
     with pytest.raises(ValidationError) as caught:
@@ -253,7 +275,7 @@ UNCHECKED_FIELDS = {
     (Defaults, 'environment'): 'the default {env} substitution, which names nothing on its own',
     (Defaults, 'environments'): 'the {env} substitutions the board offers, each naming nothing on its own',
     (Defaults, 'aws_profile'): 'a local AWS profile; make_session is where a missing one is reported',
-    (JenkinsConfig, 'url'): 'a Jenkins base URL; the request is what fails on a wrong one',
+    (JenkinsConfig, 'url'): 'a Jenkins base URL; its scheme is checked at load, and the request is what fails on a wrong host',
     (JenkinsConfig, 'user'): 'a Jenkins username; Jenkins authenticates it',
     (JenkinsConfig, 'token'): 'a Jenkins API token; Jenkins authenticates it',
     (JenkinsJobConfig, 'job_path'): 'a path within Jenkins, not on this machine or in S3',

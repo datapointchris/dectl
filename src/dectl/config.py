@@ -1,4 +1,5 @@
 import functools
+import ipaddress
 import os
 from collections.abc import Mapping
 from pathlib import Path
@@ -8,6 +9,7 @@ from typing import Any
 from typing import ClassVar
 from typing import NamedTuple
 from typing import get_args
+from urllib.parse import urlsplit
 
 import yaml
 from pydantic import BaseModel
@@ -113,6 +115,9 @@ jenkins:
   # the credential out of the file. Every other value in this config is used exactly as written.
   user: ${JENKINS_USER}
   token: ${JENKINS_API_TOKEN}
+  # An http:// url is refused unless its host is this machine, because the user and token would
+  # cross the network in cleartext. True sends them anyway, for a Jenkins that serves only HTTP.
+  send_token_over_plain_http: false
 """
 
 # Each one is `pipelines/<name>.yaml` beside config.yaml, and the file's name is the pipeline's.
@@ -312,10 +317,33 @@ class Defaults(StrictModel):
         return self
 
 
+def is_loopback_host(host: str) -> bool:
+    """Whether a URL's host names this machine, so a request to it never crosses a network."""
+    if host == 'localhost':
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
 class JenkinsConfig(StrictModel):
     url: str
     user: str
     token: str
+    # Every request carries the user and token as basic auth, so a plain http:// url sends them in
+    # cleartext. A stock Jenkins serves plain HTTP, and this key is how its user accepts that.
+    send_token_over_plain_http: bool = False
+
+    @model_validator(mode='after')
+    def token_travels_encrypted(self) -> 'JenkinsConfig':
+        parts = urlsplit(self.url)
+        if parts.scheme == 'https' or self.send_token_over_plain_http or is_loopback_host(parts.hostname or ''):
+            return self
+        raise ValueError(
+            f'url {self.url} is not https, so the Jenkins user and token would cross the network in cleartext; '
+            'use an https url, or set send_token_over_plain_http: true under jenkins to send them anyway'
+        )
 
 
 # The jenkins app's own commands, which an action of the same name would collide with. A test

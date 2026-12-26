@@ -506,6 +506,11 @@ recent build, which may be another person's.
 The command appears only when the config has both `jenkins` blocks. The one in `config.yaml` names
 the server and its credentials. The pipeline file's own names the job.
 
+Every request sends the user and token as basic auth. So dectl refuses an `http://` url at load,
+unless its host is this machine (`localhost`, `127.0.0.1` or `::1`). For a Jenkins that serves only
+plain HTTP, such as a stock install on port 8080, set `send_token_over_plain_http: true` under
+`jenkins` in `config.yaml` to send them anyway.
+
 dectl checks the server's TLS certificate against the operating system's trust store, so a private
 CA installed there is trusted as it is. To trust one without installing it, point `SSL_CERT_FILE`
 at a bundle holding that CA, or `SSL_CERT_DIR` at a directory of them, where dectl runs. Either
