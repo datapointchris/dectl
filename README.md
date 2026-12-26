@@ -598,8 +598,9 @@ dectl config validate    # exit 0 when clean, 3 otherwise; --json for outcome an
 ```
 
 Every model rejects unknown keys. `config validate` checks that the files parse, match the schema,
-and name values that can be used. Each fault names its file and the key within it, as in
-`pipelines/sales.yaml glue_jobs.load.role`. A `pipelines` block in `config.yaml` is refused. So is a
+and name values that can be used. A schema fault names its file and the key within it, as in
+`pipelines/sales.yaml glue_jobs.load.role`. A value that cannot be used names its pipeline, then
+its resource, alias and field, as in `sales: glue/load script_bucket`. A `pipelines` block in `config.yaml` is refused. So is a
 file in `pipelines/` that looks like a misnamed pipeline, such as `sales.yml`, or one named after a
 global command such as `search`, which that command would hide. Any other file there, such as an
 editor's backup, is skipped. A pipeline file declaring no resource yet gets no command until it
