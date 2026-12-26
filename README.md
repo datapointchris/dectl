@@ -7,8 +7,9 @@ and reads their logs and history.
 
 Terraform creates the resources and owns their definitions. dectl never creates one. It writes the
 part that changes on every iteration: a Glue script, a Lambda's code, a state machine's definition.
-Where a deploy touches a field Terraform also sets, dectl shows the diff and asks first. The Jenkins
-job stays the canonical deploy, and dectl queues its builds without deciding what they do.
+When a Glue deploy would change the job definition, dectl shows the diff and asks first, unless
+`--yes` is passed. A state machine deploy shows the diff and writes the definition without asking.
+The Jenkins job stays the canonical deploy, and dectl queues its builds without deciding what they do.
 
 ## Install
 
