@@ -5,10 +5,12 @@ from typing import TYPE_CHECKING
 from typing import Any
 from typing import NamedTuple
 
+import typer
 from rich.table import Table
 
 from dectl.output import console
 from dectl.output import emit_json
+from dectl.output import error
 from dectl.output import info
 from dectl.output import literal_markup
 
@@ -92,41 +94,53 @@ SEARCHERS: dict[str, Searcher] = {
 }
 
 
-def search_service(client: Any, keyword: str, service: str) -> list[Row]:
+class ServiceScan(NamedTuple):
+    """What one service's scan found: its matching rows, or why it could not be read."""
+
+    rows: list[Row]
+    # None when the service was read to its last page. A failed scan matched nothing it can vouch
+    # for, so its reason is kept apart from the rows rather than standing in for one.
+    unreadable: str | None = None
+
+
+def search_service(client: Any, keyword: str, service: str) -> ServiceScan:
     needle = keyword.lower()
     try:
-        return [row for row in SEARCHERS[service].scan(client) if needle in row[0].lower()]
+        return ServiceScan([row for row in SEARCHERS[service].scan(client) if needle in row[0].lower()])
     except Exception as e:
-        if 'AccessDenied' in str(e) or 'not authorized' in str(e):
-            return [['(access denied)']]
-        return [[f'(error: {e})']]
+        return ServiceScan([], str(e))
 
 
 def run_search(session: 'boto3.Session', keyword: str, region: str, as_json: bool = False) -> None:
-    """Scan every service at once, and print the matches in `SEARCHERS` order.
+    """Scan every service at once, print the matches in `SEARCHERS` order, and exit 1 if any scan failed.
 
     The scans share nothing, so the search waits on its slowest service rather than on all of
     them in turn. Every client is built here first, one after another, because a boto3 session
     is not safe to use from several threads and a client is."""
     clients = {service: searcher.client(session, region) for service, searcher in SEARCHERS.items()}
     with ThreadPoolExecutor(max_workers=len(SEARCHERS)) as pool:
-        scans = {service: pool.submit(search_service, clients[service], keyword, service) for service in SEARCHERS}
-    matches = {service: scan.result() for service, scan in scans.items()}
-    matches = {service: rows for service, rows in matches.items() if rows}
+        futures = {service: pool.submit(search_service, clients[service], keyword, service) for service in SEARCHERS}
+    scans = {service: future.result() for service, future in futures.items()}
+    matches = {service: scan.rows for service, scan in scans.items() if scan.rows}
+    unreadable = {service: scan.unreadable for service, scan in scans.items() if scan.unreadable is not None}
 
     if as_json:
-        emit_json({'keyword': keyword, 'region': region, 'matches': matches})
-        return
+        emit_json({'keyword': keyword, 'region': region, 'matches': matches, 'unreadable': unreadable})
+    else:
+        read = [service for service in SEARCHERS if service not in unreadable]
+        if not matches and read:
+            regional = ', '.join(service for service in read if SEARCHERS[service].regional)
+            everywhere = ', '.join(service for service in read if not SEARCHERS[service].regional)
+            info(f'no name contains "{literal_markup(keyword)}" in {region} ({regional}) or in any region ({everywhere})')
 
-    if not matches:
-        # A scan that failed leaves a row, so with none every service listed here was read whole.
-        regional = ', '.join(service for service, searcher in SEARCHERS.items() if searcher.regional)
-        everywhere = ', '.join(service for service, searcher in SEARCHERS.items() if not searcher.regional)
-        info(f'no name contains "{literal_markup(keyword)}" in {region} ({regional}) or in any region ({everywhere})')
+        for service, rows in matches.items():
+            table = Table(title=service, show_header=False, title_style='bold cyan')
+            for row in rows:
+                table.add_row(*row)
+            console.print(table)
+            console.print()
 
-    for service, rows in matches.items():
-        table = Table(title=service, show_header=False, title_style='bold cyan')
-        for row in rows:
-            table.add_row(*row)
-        console.print(table)
-        console.print()
+    for service, reason in unreadable.items():
+        error(f'{service} could not be read, so it was not searched: {literal_markup(reason)}')
+    if unreadable:
+        raise typer.Exit(1)

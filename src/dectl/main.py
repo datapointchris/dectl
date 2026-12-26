@@ -635,7 +635,9 @@ def main(
         f'Search AWS by keyword across {", ".join(SEARCHERS)}.\n\n'
         'Scans each of those services in your default region and prints one table per service '
         'where a name contains the keyword. Useful for finding the real AWS name behind a config '
-        'alias, or checking whether a resource exists.'
+        'alias, or checking whether a resource exists.\n\n'
+        'When a service cannot be read, such as one your credentials may not list, the search '
+        'names it on stderr, lists it under `unreadable` in --json, and exits 1.'
     ),
     epilog=(
         'Examples:\n\n'

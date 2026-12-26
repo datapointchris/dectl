@@ -79,7 +79,8 @@ refuses and names it.
 
 `search` is also how to find the names to put in the config. It matches a substring across S3,
 Lambda functions and layers, Glue, Step Functions, IAM and Secrets Manager, in the configured
-region.
+region. When your credentials cannot list one of those services, `search` names it on stderr and
+exits 1, so the services it did read are never taken for the whole account.
 
 **When a command is missing, run `dectl config validate`.** A command naming a pipeline reads
 `config.yaml` and that pipeline's file alone. So a pipeline file that does not load drops only that
