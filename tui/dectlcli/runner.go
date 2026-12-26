@@ -99,8 +99,8 @@ func (e *ShapeError) Error() string {
 var schemaVersions = map[string]int{
 	"env":               1,
 	"list":              1,
-	"glue-runs":         1,
-	"sfn-runs":          1,
+	"glue-runs":         2,
+	"sfn-runs":          2,
 	"lambda-executions": 1,
 	"iceberg-snapshots": 1,
 	"iceberg-history":   1,

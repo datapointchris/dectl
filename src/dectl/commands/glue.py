@@ -523,21 +523,21 @@ def render_runs_table(alias: str, job_runs: list[dict]) -> None:
         for run in job_runs
     ]
     table = Table(title=f'{alias} runs')
-    for heading in ('run id', 'state', 'started', 'completed'):
+    for heading in ('run id', 'status', 'started', 'ended'):
         table.add_column(heading, no_wrap=True)
-    for run_id, state, started, completed in rows:
-        table.add_row(run_id, Text(state, style=RUN_STATE_COLORS.get(state, 'white')), started, completed)
+    for run_id, state, started, ended in rows:
+        table.add_row(run_id, Text(state, style=RUN_STATE_COLORS.get(state, 'white')), started, ended)
     if fits_terminal(table):
         console.print(table)
         return
 
-    state_width = max(len('state'), *(len(state) for _, state, _, _ in rows))
+    state_width = max(len('status'), *(len(state) for _, state, _, _ in rows))
     time_width = max(len('started'), *(len(started) for _, _, started, _ in rows))
     console.print(Text(f'{alias} runs', style='italic'))
-    console.print(Text(f'{"state":{state_width}}  {"started":{time_width}}  completed', style='bold'))
-    for run_id, state, started, completed in rows:
+    console.print(Text(f'{"status":{state_width}}  {"started":{time_width}}  ended', style='bold'))
+    for run_id, state, started, ended in rows:
         styled_state = Text(state.ljust(state_width), style=RUN_STATE_COLORS.get(state, 'white'))
-        console.print(Text.assemble(styled_state, f'  {started:{time_width}}  {completed}'))
+        console.print(Text.assemble(styled_state, f'  {started:{time_width}}  {ended}'))
         console.print(Text(f'  {run_id}'), soft_wrap=True)
 
 
@@ -659,10 +659,10 @@ def make_glue_job_app(
                     'runs': [
                         {
                             'id': r.get('Id'),
-                            'state': r.get('JobRunState'),
+                            'status': r.get('JobRunState'),
                             **run_fields(r.get('JobRunState'), finished=TERMINAL_RUN_STATES, failed=FAILED_RUN_STATES),
                             'started': r.get('StartedOn'),
-                            'completed': r.get('CompletedOn'),
+                            'ended': r.get('CompletedOn'),
                         }
                         for r in job_runs
                     ]

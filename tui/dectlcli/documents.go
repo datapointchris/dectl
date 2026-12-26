@@ -63,12 +63,12 @@ const (
 )
 
 type GlueRun struct {
-	ID        string `json:"id"`
-	State     string `json:"state"`
-	Finished  bool   `json:"finished"`
-	Outcome   string `json:"outcome"`
-	Started   Time   `json:"started"`
-	Completed Time   `json:"completed"`
+	ID       string `json:"id"`
+	Status   string `json:"status"`
+	Finished bool   `json:"finished"`
+	Outcome  string `json:"outcome"`
+	Started  Time   `json:"started"`
+	Ended    Time   `json:"ended"`
 }
 
 type SfnRun struct {
@@ -77,7 +77,7 @@ type SfnRun struct {
 	Finished bool   `json:"finished"`
 	Outcome  string `json:"outcome"`
 	Started  Time   `json:"started"`
-	Stopped  Time   `json:"stopped"`
+	Ended    Time   `json:"ended"`
 	ARN      string `json:"arn"`
 }
 

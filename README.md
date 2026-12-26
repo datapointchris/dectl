@@ -202,7 +202,7 @@ holds them under a field named for the rows, such as `runs` or `pipelines`. The 
 `schemas/` names the field. With no rows, that field holds `[]`:
 
 ```bash
-dectl example-pipeline glue conform runs --json | jq '.runs[0].state'
+dectl example-pipeline glue conform runs --json | jq '.runs[0].status'
 dectl list --json | jq -r '.pipelines[].pipeline'
 ```
 

@@ -434,7 +434,7 @@ def make_sfn_machine_app(
                             'status': e.get('status'),
                             **run_fields(e.get('status'), finished=FINISHED_EXECUTION_STATUSES, failed=FAILED_EXECUTION_STATUSES),
                             'started': e.get('startDate'),
-                            'stopped': e.get('stopDate'),
+                            'ended': e.get('stopDate'),
                             # What `logs` takes, so a reader of this list can tail one execution.
                             'arn': e.get('executionArn'),
                         }
@@ -451,7 +451,7 @@ def make_sfn_machine_app(
         table.add_column('name', overflow='fold')
         table.add_column('status')
         table.add_column('started')
-        table.add_column('stopped')
+        table.add_column('ended')
         for execution in executions:
             status = execution['status']
             color = EXECUTION_STATUS_COLORS.get(status, 'white')

@@ -111,7 +111,7 @@ func readGlueRuns(ctx context.Context, runner dectlcli.Runner, pipeline string, 
 	runs := make([]run, 0, len(got))
 	for _, g := range got {
 		runs = append(runs, run{
-			id: g.ID, handle: g.ID, state: g.State, started: g.Started.Time, ended: g.Completed.Time, finished: g.Finished, outcome: g.Outcome,
+			id: g.ID, handle: g.ID, state: g.Status, started: g.Started.Time, ended: g.Ended.Time, finished: g.Finished, outcome: g.Outcome,
 		})
 	}
 	return runs, err
@@ -122,7 +122,7 @@ func readSfnRuns(ctx context.Context, runner dectlcli.Runner, pipeline string, r
 	runs := make([]run, 0, len(got))
 	for _, e := range got {
 		runs = append(runs, run{
-			id: e.Name, handle: e.ARN, state: e.Status, started: e.Started.Time, ended: e.Stopped.Time, finished: e.Finished, outcome: e.Outcome,
+			id: e.Name, handle: e.ARN, state: e.Status, started: e.Started.Time, ended: e.Ended.Time, finished: e.Finished, outcome: e.Outcome,
 		})
 	}
 	return runs, err
