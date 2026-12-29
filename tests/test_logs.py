@@ -5,8 +5,7 @@ import time
 import pytest
 
 from dectl.logs import DURABLE_OPERATION_ID_KEYS
-from dectl.logs import GLUE_ERROR_LOG_GROUP
-from dectl.logs import GLUE_OUTPUT_LOG_GROUP
+from dectl.logs import PYTHON_SHELL_LOG_GROUPS
 from dectl.logs import operation_tag
 from dectl.logs import print_blocks
 from dectl.logs import render_event
@@ -177,6 +176,7 @@ def test_tail_execution_history_prints_a_growing_execution_once_in_order(monkeyp
 
 
 RUN_START = 1_700_000_000_000
+GLUE_OUTPUT_LOG_GROUP, GLUE_ERROR_LOG_GROUP = PYTHON_SHELL_LOG_GROUPS
 
 
 def glue_event(event_id: str, timestamp: int, message: str) -> dict:
@@ -192,7 +192,7 @@ def test_glue_tail_filters_both_groups_by_run_id_without_waiting_for_streams():
     client = FakeCloudWatchLogs({GLUE_OUTPUT_LOG_GROUP: [glue_event('a', RUN_START + 10, 'first line')]})
 
     with console.capture() as capture:
-        tail_glue_run(client, 'jr_abc123', RUN_START, follow=False)
+        tail_glue_run(client, 'jr_abc123', RUN_START, PYTHON_SHELL_LOG_GROUPS, follow=False)
     output = capture.get()
 
     assert 'first line' in output
@@ -204,13 +204,13 @@ def test_glue_tail_filters_both_groups_by_run_id_without_waiting_for_streams():
 
 def test_glue_tail_says_when_a_log_group_does_not_exist():
     # "No events" and "nowhere for events to go" are different diagnoses; the second usually means
-    # the run died before the script ran, or it is a Spark job logging to /aws-glue/jobs/*.
+    # the run died before the script ran.
     client = FakeCloudWatchLogs({}, missing_groups=(GLUE_OUTPUT_LOG_GROUP, GLUE_ERROR_LOG_GROUP))
 
-    with console.capture() as capture, stderr_console.capture() as notes:
-        tail_glue_run(client, 'jr_abc123', RUN_START, follow=False)
+    with console.capture(), stderr_console.capture() as notes:
+        tail_glue_run(client, 'jr_abc123', RUN_START, PYTHON_SHELL_LOG_GROUPS, follow=False)
 
-    assert 'no log events' in capture.get()
+    assert 'no log events' in notes.get()
     assert GLUE_OUTPUT_LOG_GROUP in notes.get()
 
 
@@ -223,7 +223,7 @@ def test_glue_tail_prints_output_when_the_error_group_does_not_exist():
     )
 
     with console.capture() as capture:
-        tail_glue_run(client, 'jr_abc123', RUN_START, follow=False)
+        tail_glue_run(client, 'jr_abc123', RUN_START, PYTHON_SHELL_LOG_GROUPS, follow=False)
 
     assert 'still working' in capture.get()
 
@@ -237,7 +237,7 @@ def test_glue_tail_merges_the_two_groups_in_timestamp_order():
     )
 
     with console.capture() as capture:
-        tail_glue_run(client, 'jr_abc123', RUN_START, follow=False)
+        tail_glue_run(client, 'jr_abc123', RUN_START, PYTHON_SHELL_LOG_GROUPS, follow=False)
     output = capture.get()
 
     assert output.index('the-traceback') < output.index('after-the-error')
@@ -251,7 +251,7 @@ def test_glue_tail_stops_once_the_run_reaches_a_terminal_state(monkeypatch):
     client = FakeCloudWatchLogs({GLUE_OUTPUT_LOG_GROUP: [glue_event('a', RUN_START + 10, 'done')]})
 
     with console.capture():
-        tail_glue_run(client, 'jr_abc123', RUN_START, follow=True, run_finished=lambda: True)
+        tail_glue_run(client, 'jr_abc123', RUN_START, PYTHON_SHELL_LOG_GROUPS, follow=True, run_finished=lambda: True)
 
     # Two groups per pass, drained for a fixed number of passes rather than indefinitely.
     assert len(client.filter_calls) == 2 * 3

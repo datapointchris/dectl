@@ -29,8 +29,9 @@ import botocore.exceptions
 import pytest
 
 from dectl.commands.glue import GlueRunWatcher
+from dectl.commands.glue import run_log_groups
 from dectl.commands.glue import run_log_start
-from dectl.logs import GLUE_OUTPUT_LOG_GROUP
+from dectl.logs import PYTHON_SHELL_LOG_GROUPS
 from dectl.logs import tail_glue_run
 from dectl.output import console
 
@@ -134,18 +135,20 @@ def test_run_log_streams_are_named_for_the_run(session, finished_run):
     # shared group is named after the run id. If Glue ever changes that, every other assertion
     # here fails mysteriously, so state it directly.
     logs = session.client('logs')
-    streams = logs.describe_log_streams(logGroupName=GLUE_OUTPUT_LOG_GROUP, logStreamNamePrefix=finished_run)
+    streams = logs.describe_log_streams(logGroupName=PYTHON_SHELL_LOG_GROUPS.output, logStreamNamePrefix=finished_run)
 
     assert [s['logStreamName'] for s in streams['logStreams']] == [finished_run]
 
 
 def test_tail_prints_stdout_and_stderr_of_a_finished_run(session, job_name, finished_run, marker):
     logs = session.client('logs')
-    started_at = run_log_start(session.client('glue'), job_name, finished_run)
+    glue = session.client('glue')
+    groups = run_log_groups(glue, job_name)
+    started_at = run_log_start(glue, job_name, finished_run)
 
     began = time.time()
     with console.capture() as capture:
-        tail_glue_run(logs, finished_run, started_at, follow=False)
+        tail_glue_run(logs, finished_run, started_at, groups, follow=False)
     elapsed = time.time() - began
     output = capture.get()
 
@@ -170,7 +173,9 @@ def test_following_a_live_run_streams_and_stops_on_its_own(session, job_name, ma
 
     began = time.time()
     with console.capture() as capture:
-        tail_glue_run(session.client('logs'), run_id, started_at, follow=True, run_finished=watcher.finished)
+        tail_glue_run(
+            session.client('logs'), run_id, started_at, run_log_groups(glue, job_name), follow=True, run_finished=watcher.finished
+        )
     elapsed = time.time() - began
     output = capture.get()
 

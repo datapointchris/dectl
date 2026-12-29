@@ -15,6 +15,9 @@ from dectl.config import pipeline_value_faults
 from dectl.config import resolve_from_root
 from dectl.env import render_env_model
 from dectl.env import substitute_env
+from dectl.logs import PYTHON_SHELL_LOG_GROUPS
+from dectl.logs import SPARK_LOG_GROUPS
+from dectl.logs import GlueLogGroups
 from dectl.logs import tail_glue_run
 from dectl.output import console
 from dectl.output import emit_document
@@ -453,6 +456,25 @@ def upload_scripts_and_update_job(
 # not ordered; a few minutes of slack costs nothing against a window this narrow.
 LOG_START_SLACK_MS = 5 * 60 * 1000
 
+# The log groups each job type's runs write to, by the job's Command.Name.
+RUN_LOG_GROUPS = {
+    'pythonshell': PYTHON_SHELL_LOG_GROUPS,
+    SPARK_COMMAND: SPARK_LOG_GROUPS,
+    'gluestreaming': SPARK_LOG_GROUPS,
+}
+
+
+def run_log_groups(glue_client, job_name: str) -> GlueLogGroups:
+    """The log groups the live job's type writes its runs to, read from the job's definition."""
+    command_name = glue_client.get_job(JobName=job_name)['Job'].get('Command', {}).get('Name', '')
+    groups = RUN_LOG_GROUPS.get(command_name)
+    if groups is None:
+        error(
+            f'{job_name} is a {command_name or "typeless"} job in Glue, and dectl reads the logs of {", ".join(RUN_LOG_GROUPS)} jobs only'
+        )
+        raise typer.Exit(1)
+    return groups
+
 
 class GlueRunWatcher:
     """Polls one run's state so a tail knows when to stop, and remembers the state it stopped on.
@@ -492,8 +514,9 @@ def follow_glue_run(session: 'boto3.Session', glue_job: GlueJobConfig, run_id: s
     something, and the first line lands the moment it exists instead of one status poll later."""
     glue = session.client('glue')
     watcher = GlueRunWatcher(glue, glue_job.name, run_id)
+    groups = run_log_groups(glue, glue_job.name)
     started_at = run_log_start(glue, glue_job.name, run_id)
-    tail_glue_run(session.client('logs'), run_id, started_at, follow=True, run_finished=watcher.finished)
+    tail_glue_run(session.client('logs'), run_id, started_at, groups, follow=True, run_finished=watcher.finished)
 
     if watcher.state in FAILED_RUN_STATES:
         error(f'run {run_id} finished {watcher.state}')
@@ -638,8 +661,10 @@ def make_glue_job_app(
         if follow:
             follow_glue_run(session, job, run_id)
         else:
-            started_at = run_log_start(session.client('glue'), job.name, run_id)
-            tail_glue_run(session.client('logs'), run_id, started_at, follow=False)
+            glue = session.client('glue')
+            groups = run_log_groups(glue, job.name)
+            started_at = run_log_start(glue, job.name, run_id)
+            tail_glue_run(session.client('logs'), run_id, started_at, groups, follow=False)
 
     @job_app.command(epilog=f'Example:\n\ndectl {pipeline_name} glue {alias} runs --limit 5')
     def runs(

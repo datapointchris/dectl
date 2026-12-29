@@ -16,11 +16,13 @@ from dectl.commands.glue import follow_glue_run
 from dectl.commands.glue import job_definition_changes
 from dectl.commands.glue import make_glue_app
 from dectl.commands.glue import resolve_scripts
+from dectl.commands.glue import run_log_groups
 from dectl.commands.glue import upload_scripts_and_update_job
 from dectl.config import DectlConfig
 from dectl.config import GlueJobConfig
 from dectl.config import PipelineConfig
 from dectl.config import pipeline_value_faults
+from dectl.logs import SPARK_LOG_GROUPS
 from dectl.values import ConfigFault
 from dectl.values import bucket_fault
 from tests.conftest import RefusalRunner
@@ -327,6 +329,9 @@ class FakeRunGlueClient:
     def start_job_run(self, JobName):
         return {'JobRunId': 'jr_test'}
 
+    def get_job(self, JobName):
+        return {'Job': {'Name': JobName, 'Command': {'Name': 'glueetl'}}}
+
     def get_job_run(self, JobName, RunId):
         self.get_run_calls += 1
         state = self.states[min(self.get_run_calls - 1, len(self.states) - 1)]
@@ -365,6 +370,11 @@ def test_following_a_failed_run_exits_non_zero(monkeypatch):
         follow_glue_run(session, make_job(), 'jr_test')
 
     assert exit_info.value.exit_code == 1
+
+
+def test_a_spark_jobs_runs_are_read_from_the_spark_log_groups():
+    # A Spark run writes nothing to the Python shell groups, so reading those reports no events.
+    assert run_log_groups(FakeRunGlueClient(['SUCCEEDED']), 'my-job') == SPARK_LOG_GROUPS
 
 
 def test_following_a_successful_run_returns_cleanly(monkeypatch):

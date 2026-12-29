@@ -2,6 +2,7 @@ import json
 import operator
 import re
 import time
+from typing import NamedTuple
 
 from botocore.exceptions import ClientError
 from rich.console import RenderableType
@@ -14,8 +15,18 @@ from dectl.output import literal_markup
 from dectl.output import strip_control_sequences
 from dectl.output import warn
 
-GLUE_OUTPUT_LOG_GROUP = '/aws-glue/python-jobs/output'
-GLUE_ERROR_LOG_GROUP = '/aws-glue/python-jobs/error'
+
+class GlueLogGroups(NamedTuple):
+    """The two CloudWatch groups Glue writes a run's driver output and its errors to."""
+
+    output: str
+    error: str
+
+
+# Glue picks the pair by the job's type. A Python shell job has a pair of its own, and a Spark or
+# streaming job writes to /aws-glue/jobs. In both, each run's streams are named from its run id.
+PYTHON_SHELL_LOG_GROUPS = GlueLogGroups('/aws-glue/python-jobs/output', '/aws-glue/python-jobs/error')
+SPARK_LOG_GROUPS = GlueLogGroups('/aws-glue/jobs/output', '/aws-glue/jobs/error')
 
 POLL_SECONDS = 2
 
@@ -54,13 +65,13 @@ LEVEL_COLORS = {
 }
 
 
-def stream_prefix(log_group: str) -> str:
+def stream_prefix(log_group: str, groups: GlueLogGroups) -> str:
     """Tag only the error group. A well-configured job logs through one stdout
     handler, so stderr is the exceptional case (tracebacks, the warnings module,
     a library writing direct) and worth marking; labeling every ordinary line
     would spend width on a constant. A line tagged err that also appears
     untagged means the job has a duplicate handler."""
-    if log_group == GLUE_ERROR_LOG_GROUP:
+    if log_group == groups.error:
         return '[red]err[/red] '
     return ''
 
@@ -347,11 +358,11 @@ def tail_log_groups(logs_client, sources: list[tuple[str, str]], follow: bool = 
             time.sleep(POLL_SECONDS)
 
 
-def tail_glue_run(logs_client, run_id: str, started_at: int, follow: bool = True, run_finished=None) -> None:
+def tail_glue_run(logs_client, run_id: str, started_at: int, groups: GlueLogGroups, follow: bool = True, run_finished=None) -> None:
     """Tail a Glue run's output and error logs, printing each event as soon as it is readable.
 
-    Both Glue log groups are shared by every job in the account, so a run is isolated two ways
-    that are each load-bearing:
+    `groups` is the pair the job's type writes to. Both groups are shared by every job of that
+    type in the account, so a run is isolated two ways that are each load-bearing:
 
     * `logStreamNamePrefix=<run id>` picks out this run's streams without naming them, so nothing
       waits for a stream to be created. Polling describe_log_streams instead costs a job that
@@ -368,8 +379,7 @@ def tail_glue_run(logs_client, run_id: str, started_at: int, follow: bool = True
     a few more passes drain whatever CloudWatch was still ingesting and the tail returns."""
     info(f'tailing logs for run {run_id}')
     cursors = [
-        (group, stream_prefix(group), LogGroupCursor(group, start_time=started_at, logStreamNamePrefix=run_id))
-        for group in (GLUE_OUTPUT_LOG_GROUP, GLUE_ERROR_LOG_GROUP)
+        (group, stream_prefix(group, groups), LogGroupCursor(group, start_time=started_at, logStreamNamePrefix=run_id)) for group in groups
     ]
 
     printed_anything = False
@@ -392,10 +402,10 @@ def tail_glue_run(logs_client, run_id: str, started_at: int, follow: bool = True
 
     if printed_anything:
         return
-    console.print('[yellow]no log events for this run[/yellow]')
+    warn(f'no log events for run {run_id} in {groups.output} or {groups.error}')
     # Distinguish "the job printed nothing" from "there is nowhere for it to print": a missing
-    # group means no job in this account has ever written there, which usually means the run
-    # failed before the script started, or the job is Spark and logs to /aws-glue/jobs/*.
+    # group means no job of this type in this account has ever written there, which usually
+    # means the run failed before the script started.
     for group, _, cursor in cursors:
         if cursor.missing:
             warn(f'log group {group} does not exist')
