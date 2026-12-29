@@ -55,14 +55,14 @@
               "string",
               "null"
             ],
-            "description": "Python's str() of a timezone-aware datetime, such as 2026-11-28 09:12:00.123000+00:00. Null where the service gave none."
+            "description": "The UTC instant in ISO 8601, ending in Z, such as 2026-11-28T09:12:00.123000Z. Null where the service gave none."
           },
           "ended": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Python's str() of a timezone-aware datetime, such as 2026-11-28 09:12:00.123000+00:00. Null where the service gave none."
+            "description": "The UTC instant in ISO 8601, ending in Z, such as 2026-11-28T09:12:00.123000Z. Null where the service gave none."
           },
           "arn": {
             "type": "string"

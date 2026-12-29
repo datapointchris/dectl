@@ -35,13 +35,23 @@ def literal_markup(value: object) -> str:
     return escape(strip_control_sequences(str(value)))
 
 
+def json_text(value: object) -> str:
+    """A value JSON has no type for, as text: a datetime as its UTC instant, anything else by str().
+
+    A program reads `--json`, so an instant is ISO 8601 in UTC ending in Z, whatever zone the
+    service handed over or this machine runs in."""
+    if isinstance(value, dt.datetime):
+        return value.astimezone(dt.UTC).isoformat().replace('+00:00', 'Z')
+    return str(value)
+
+
 def emit_json(data: Any) -> None:
     """Print data as JSON to stdout with a stable, machine-readable shape.
 
     Uses a bare print() rather than the rich console so no markup or ANSI escapes leak into
-    output a script may pipe into jq. default=str renders datetimes and other non-JSON types
+    output a script may pipe into jq. `json_text` writes datetimes and other non-JSON types
     as strings instead of raising."""
-    print(json.dumps(data, indent=2, default=str))
+    print(json.dumps(data, indent=2, default=json_text))
 
 
 # The schema_version of each document with a schema under `schemas/`, by the schema's name. A

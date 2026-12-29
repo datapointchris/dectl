@@ -29,8 +29,8 @@ DURABLE_EXECUTION = {
     'DurableExecutionArn': DURABLE_ARN,
     'DurableExecutionName': 'order-1',
     'Status': 'SUCCEEDED',
-    'StartTimestamp': dt.datetime(2026, 7, 30, 12),
-    'EndTimestamp': dt.datetime(2026, 7, 30, 12, 1),
+    'StartTimestamp': dt.datetime(2026, 7, 30, 12, tzinfo=dt.UTC),
+    'EndTimestamp': dt.datetime(2026, 7, 30, 12, 1, tzinfo=dt.UTC),
 }
 
 
@@ -309,8 +309,8 @@ def test_executions_json_emits_a_stable_shape(monkeypatch):
             'finished': True,
             'outcome': 'succeeded',
             'version': '7',
-            'started': '2026-07-30 12:00:00',
-            'ended': '2026-07-30 12:01:00',
+            'started': '2026-07-30T12:00:00Z',
+            'ended': '2026-07-30T12:01:00Z',
             'arn': DURABLE_ARN,
         }
     ]

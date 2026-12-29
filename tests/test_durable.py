@@ -13,6 +13,7 @@ from dectl.durable import tail_durable_history
 from dectl.durable import version_of
 from dectl.output import Refusal
 from dectl.output import console
+from dectl.output import format_time
 from tests.conftest import history_page
 
 STARTED = dt.datetime(2026, 7, 30, 12)
@@ -231,7 +232,9 @@ def test_tail_durable_history_prints_a_growing_execution_once_in_order(monkeypat
     with console.capture() as capture:
         tail_durable_history(client, 'arn:exec', follow=True)
 
-    printed = [line.split()[1] for line in capture.get().splitlines() if line and not line.startswith(' ')]
+    # Each header opens on the event's time, then its type.
+    type_at = len(format_time(STARTED).split())
+    printed = [line.split()[type_at] for line in capture.get().splitlines() if line and not line.startswith(' ')]
     assert printed == ['ExecutionStarted', 'StepStarted', 'StepSucceeded', 'WaitStarted', 'ExecutionSucceeded']
     # Each poll reads back only to the newest event it has shown, and stops at the terminal one.
     assert len(client.history_calls) == 4

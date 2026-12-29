@@ -16,6 +16,7 @@ from dectl.logs import tail_glue_run
 from dectl.logs import tail_lambda_logs
 from dectl.logs import tail_log_groups
 from dectl.output import console
+from dectl.output import format_time
 from dectl.output import stderr_console
 from dectl.output import strip_control_sequences
 from tests.conftest import FakeCloudWatchLogs
@@ -168,7 +169,9 @@ def test_tail_execution_history_prints_a_growing_execution_once_in_order(monkeyp
     with console.capture() as capture:
         tail_execution_history(client, 'arn:execution', follow=True)
 
-    printed = [line.split()[1] for line in capture.get().splitlines() if line and not line.startswith(' ')]
+    # Each header opens on the event's time, then its type.
+    type_at = len(format_time(timestamp).split())
+    printed = [line.split()[type_at] for line in capture.get().splitlines() if line and not line.startswith(' ')]
     assert printed == ['ExecutionStarted', 'TaskStateEntered', 'TaskScheduled', 'TaskSucceeded', 'ExecutionSucceeded']
     # Each poll reads back only to the newest event it has shown, and stops at the terminal one.
     # Reading the whole history every poll is 1 + 2 + 3 pages.

@@ -496,8 +496,9 @@ an older reader misread a document, raise its number in both places. The board k
   usage error that `DectlGroup.invoke` answers with the corrected command line.
 - **stdout is data and stderr is everything else.** Every refusal calls `output.error`, never
   `console.print`. `success` and `info` stay on stdout because they are the answer.
-- **A table prints a time through `output.format_time`**, in this machine's zone to the second.
-  `--json` carries the instant itself. A Glue run id too wide for its row goes whole on the line
+- **A table or event header prints a time through `output.format_time`**, in this machine's zone
+  to the second, naming the zone. `--json` carries the UTC instant in ISO 8601 ending in `Z`,
+  through `output.json_text`. A Glue run id too wide for its row goes whole on the line
   under it, because `glue JOB logs` takes the whole id.
 - **An AWS or Jenkins error no command catches ends on its own sentence, never a traceback.**
   `DectlGroup.invoke` catches `ClientError`, `BotoCoreError` and `JenkinsError`, prints the

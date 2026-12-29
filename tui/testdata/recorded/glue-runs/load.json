@@ -6,7 +6,7 @@
       "status": "RUNNING",
       "finished": false,
       "outcome": null,
-      "started": "2026-11-28 14:12:00.123000+00:00",
+      "started": "2026-11-28T14:12:00.123000Z",
       "ended": null
     },
     {
@@ -14,8 +14,8 @@
       "status": "SUCCEEDED",
       "finished": true,
       "outcome": "succeeded",
-      "started": "2026-11-27 14:12:00+00:00",
-      "ended": "2026-11-27 14:19:31+00:00"
+      "started": "2026-11-27T14:12:00Z",
+      "ended": "2026-11-27T14:19:31Z"
     }
   ]
 }

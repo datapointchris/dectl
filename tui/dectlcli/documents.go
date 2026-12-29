@@ -139,11 +139,12 @@ func (n *BuildNumber) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// Time is a moment as dectl prints one: Python's str() of a datetime, such as
-// 2026-11-28 09:12:00.123000+00:00, or null where the service gave none, which reads as zero.
+// Time is a moment as dectl prints one: the UTC instant in ISO 8601, such as
+// 2026-11-28T09:12:00.123000Z, or null where the service gave none, which reads as zero.
 type Time struct{ time.Time }
 
-// timeLayouts are the forms dectl prints. Parsing takes fractional seconds after the seconds
+// timeLayouts are the forms a dectl prints. The first two are an older dectl's, Python's str() of
+// a datetime, so a board still reads one. Parsing takes fractional seconds after the seconds
 // whether or not the layout names them, and a time with no offset reads as UTC.
 var timeLayouts = []string{"2006-01-02 15:04:05Z07:00", "2006-01-02 15:04:05", time.RFC3339Nano}
 

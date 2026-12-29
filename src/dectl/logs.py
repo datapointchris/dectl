@@ -1,3 +1,4 @@
+import datetime as dt
 import json
 import operator
 import re
@@ -10,6 +11,7 @@ from rich.padding import Padding
 from rich.syntax import Syntax
 
 from dectl.output import console
+from dectl.output import format_time
 from dectl.output import info
 from dectl.output import literal_markup
 from dectl.output import strip_control_sequences
@@ -185,10 +187,7 @@ def render_history_event(event: dict) -> None:
     generically rather than special-casing all ~40 event types."""
     event_type = event.get('type', 'Unknown')
     timestamp = event.get('timestamp')
-    if timestamp is not None and hasattr(timestamp, 'isoformat'):
-        stamp = timestamp.isoformat()
-    else:
-        stamp = str(timestamp)
+    stamp = format_time(timestamp) if isinstance(timestamp, dt.datetime) else str(timestamp)
 
     details: dict = {}
     for key, value in event.items():

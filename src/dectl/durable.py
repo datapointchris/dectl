@@ -12,6 +12,7 @@ executions (ListDurableExecutionsByFunction), one execution's steps and waits
 execution ARN that the SDK logger stamps on every record).
 """
 
+import datetime as dt
 import time
 from typing import Any
 
@@ -279,10 +280,7 @@ def render_durable_event(event: dict) -> None:
     rather than special-casing every type."""
     event_type = event.get('EventType', 'Unknown')
     timestamp = event.get('EventTimestamp')
-    if timestamp is not None and hasattr(timestamp, 'isoformat'):
-        stamp = timestamp.isoformat()
-    else:
-        stamp = str(timestamp)
+    stamp = format_time(timestamp) if isinstance(timestamp, dt.datetime) else str(timestamp)
 
     details: dict = {}
     for key, value in event.items():
