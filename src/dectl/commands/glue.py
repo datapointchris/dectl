@@ -291,9 +291,10 @@ def job_definition_changes(existing: dict, update: JobUpdate) -> list[tuple[str,
 
 def render_job_changes(job_name: str, changes: list[tuple[str, str, str]]) -> None:
     table = Table(title=f'{job_name} job definition changes')
-    table.add_column('field')
-    table.add_column('current', style='red')
-    table.add_column('after deploy', style='green')
+    # Folded rather than cut, because the prompt after this table asks about every value in it.
+    table.add_column('field', overflow='fold')
+    table.add_column('current', style='red', overflow='fold')
+    table.add_column('after deploy', style='green', overflow='fold')
     for field, old_value, new_value in changes:
         table.add_row(literal_markup(field), literal_markup(old_value), literal_markup(new_value))
     console.print(table)
