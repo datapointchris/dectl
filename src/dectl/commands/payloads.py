@@ -44,7 +44,11 @@ def make_payloads_app(pipeline_name: str, kind: str, alias: str) -> typer.Typer:
 
     @payloads_app.command(
         'list',
-        epilog=f'Examples:\n\n{command} payloads list\n\n{command} payloads list --json',
+        epilog=(
+            'Examples:\n\n'
+            f'{command} payloads list  # the payload names that run --payload-name takes\n\n'
+            f'{command} payloads list --json  # each name with the file holding it, for a script'
+        ),
     )
     def list_payloads(
         as_json: Annotated[bool, typer.Option('--json', help='Emit machine-readable JSON to stdout.')] = False,
@@ -54,7 +58,7 @@ def make_payloads_app(pipeline_name: str, kind: str, alias: str) -> typer.Typer:
 
     @payloads_app.command(
         'edit',
-        epilog=f'Example:\n\n{command} payloads edit nightly-backfill — then {command} run --payload-name nightly-backfill',
+        epilog=f'Example:\n\n{command} payloads edit nightly-backfill  # write the body that run --payload-name nightly-backfill sends',
     )
     def edit(name: Annotated[str, typer.Argument(help='The payload to open, written as {} first where it is new.')]) -> None:
         """Open one named payload in your editor ($VISUAL, then $EDITOR, then vi), creating it as {} where it is missing.

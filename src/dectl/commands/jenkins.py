@@ -212,7 +212,7 @@ def make_jenkins_app(pipeline_name: str, pipeline: PipelineConfig, config: Dectl
         @jenkins_app.command(
             name=action,
             help=f'Queue a build of the job, {summary}.',
-            epilog=f'Example:\n\ndectl {pipeline_name} jenkins {action} --follow',
+            epilog=f'Example:\n\ndectl {pipeline_name} jenkins {action} --follow  # queue a build and stream its console until it ends',
         )
         def queue(
             follow: Annotated[
@@ -226,7 +226,7 @@ def make_jenkins_app(pipeline_name: str, pipeline: PipelineConfig, config: Dectl
 
     build_argument = typer.Argument(help='The build number an action printed. Defaults to the most recent build.', metavar='BUILD', min=1)
 
-    @jenkins_app.command(epilog=f'Example:\n\ndectl {pipeline_name} jenkins status 42')
+    @jenkins_app.command(epilog=f'Example:\n\ndectl {pipeline_name} jenkins status 42  # how build 42 ended, or that it is still building')
     def status(
         build: Annotated[int | None, build_argument] = None,
         as_json: Annotated[bool, typer.Option('--json', help='Emit machine-readable JSON to stdout.')] = False,
@@ -252,7 +252,9 @@ def make_jenkins_app(pipeline_name: str, pipeline: PipelineConfig, config: Dectl
         if failed:
             raise typer.Exit(3)
 
-    @jenkins_app.command(epilog=f'Example:\n\ndectl {pipeline_name} jenkins logs 42 --follow')
+    @jenkins_app.command(
+        epilog=f'Example:\n\ndectl {pipeline_name} jenkins logs 42 --follow  # stream the console of build 42 until it ends'
+    )
     def logs(
         build: Annotated[int | None, build_argument] = None,
         follow: Annotated[bool, typer.Option('--follow', '-f', help='Keep tailing while the build is still running')] = False,

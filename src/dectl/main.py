@@ -370,19 +370,21 @@ def root_examples(pipelines: dict[str, PipelineConfig]) -> str:
     """The root screen's examples, spelled with the attached pipelines' own names so each runs as typed."""
     if not pipelines:
         return (
-            'Examples:\n\ndectl config init — write a starting config that shows every option\n\ndectl reference — the full command grammar'
+            'Examples:\n\n'
+            'dectl config init  # write a starting config that shows every option\n\n'
+            'dectl reference  # the full command grammar'
         )
-    lines = [f'dectl {next(iter(pipelines))} list — the aliases this pipeline takes, and the AWS names behind them']
+    lines = [f'dectl {next(iter(pipelines))} list  # the aliases this pipeline takes, and the AWS names behind them']
     job = first_alias(pipelines, lambda pipeline: pipeline.glue_jobs)
     if job:
-        lines.append(f'dectl {job[0]} glue {job[1]} deploy — upload the script, confirming any change to the job first')
-        lines.append(f'dectl {job[0]} glue {job[1]} run --follow — start the job and tail it until it ends')
+        lines.append(f'dectl {job[0]} glue {job[1]} deploy  # upload the script, confirming any change to the job first')
+        lines.append(f'dectl {job[0]} glue {job[1]} run --follow  # start the job and tail it until it ends')
     function = first_alias(pipelines, lambda pipeline: [alias for alias, fn in pipeline.lambdas.items() if fn.live_alias])
     if function:
-        lines.append(f'dectl {function[0]} lambda {function[1]} deploy --publish — deploy, then move the live alias')
+        lines.append(f'dectl {function[0]} lambda {function[1]} deploy --publish  # deploy, then move the live alias')
     monitored = next((name for name, pipeline in pipelines.items() if pipeline.monitor.selected_aliases()), None)
     if monitored:
-        lines.append(f'dectl {monitored} monitor — tail every monitored resource as one stream')
+        lines.append(f'dectl {monitored} monitor  # tail every monitored resource as one stream')
     return 'Examples:\n\n' + '\n\n'.join(lines)
 
 
@@ -426,7 +428,7 @@ REFERENCE_GLOBAL = [
 
 @app.command(
     rich_help_panel='Global commands',
-    epilog='Example:\n\ndectl reference — every resource and verb, readable before any config exists',
+    epilog='Example:\n\ndectl reference  # every resource and verb, readable before any config exists',
 )
 def reference() -> None:
     """Print the full command grammar, independent of the local config.
@@ -516,8 +518,8 @@ def version_callback(asked: bool) -> None:
     rich_help_panel='Global commands',
     epilog=(
         'Examples:\n\n'
-        'dectl update — install the latest release\n\n'
-        'dectl update --check — say whether a newer release exists, installing nothing'
+        'dectl update  # install the latest release\n\n'
+        'dectl update --check  # say whether a newer release exists, installing nothing'
     ),
 )
 def update(
@@ -535,10 +537,10 @@ def update(
     rich_help_panel='Global commands',
     epilog=(
         'Examples:\n\n'
-        'dectl tui — the board: a row per resource, and a key per verb on it\n\n'
-        'dectl --env prod tui --view resources — open on the resources tab, reading prod\n\n'
-        'COLUMNS=160 LINES=40 dectl tui --view resources --once — print one frame\n\n'
-        'dectl tui --view resources --json — the snapshot that frame is drawn from'
+        'dectl tui  # the board: a row per resource, and a key per verb on it\n\n'
+        'dectl --env prod tui --view resources  # open on the resources tab, reading prod\n\n'
+        'COLUMNS=160 LINES=40 dectl tui --view resources --once  # print one frame\n\n'
+        'dectl tui --view resources --json  # the snapshot that frame is drawn from'
     ),
 )
 def open_tui(
@@ -642,8 +644,8 @@ def main(
     ),
     epilog=(
         'Examples:\n\n'
-        'dectl search sales — every AWS name containing "sales", one table per service\n\n'
-        'dectl search sales --json — the same matches as JSON, for a script'
+        'dectl search sales  # every AWS name containing "sales", one table per service\n\n'
+        'dectl search sales --json  # the same matches as JSON, for a script'
     ),
 )
 def search(
@@ -660,9 +662,9 @@ def search(
     rich_help_panel='Global commands',
     epilog=(
         'Examples:\n\n'
-        'dectl env — the environment substituted for {env}, and where it was set\n\n'
-        'dectl --env prod env — confirm --env prod takes effect before running against it\n\n'
-        'dectl env --json — the environment with account_id, region and aws_profile'
+        'dectl env  # the environment substituted for {env}, and where it was set\n\n'
+        'dectl --env prod env  # confirm --env prod takes effect before running against it\n\n'
+        'dectl env --json  # the environment with account_id, region and aws_profile'
     ),
 )
 def show_env(
@@ -701,8 +703,8 @@ def show_env(
     rich_help_panel='Global commands',
     epilog=(
         'Examples:\n\n'
-        'dectl list — every pipeline, with each alias and the AWS name behind it\n\n'
-        'dectl list --json — the same pipelines as JSON, for a script'
+        'dectl list  # every pipeline, with each alias and the AWS name behind it\n\n'
+        'dectl list --json  # the same pipelines as JSON, for a script'
     ),
 )
 def list_all(

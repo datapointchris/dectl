@@ -590,7 +590,7 @@ def make_glue_job_app(
     def resolved() -> GlueJobConfig:
         return render_env_model(job_config)
 
-    @job_app.command(epilog=f'Example:\n\ndectl {pipeline_name} glue {alias} plan')
+    @job_app.command(epilog=f'Example:\n\ndectl {pipeline_name} glue {alias} plan  # what deploy would change in the job, before it asks')
     def plan() -> None:
         """Show what deploy would change in the job definition, uploading and writing nothing.
 
@@ -603,8 +603,8 @@ def make_glue_job_app(
     @job_app.command(
         epilog=(
             'Examples:\n\n'
-            f'dectl {pipeline_name} glue {alias} deploy — upload scripts, confirm any definition changes\n\n'
-            f'dectl {pipeline_name} glue {alias} deploy --yes — no prompt, for the pre-Terraform loop'
+            f'dectl {pipeline_name} glue {alias} deploy  # upload scripts, confirm any definition changes\n\n'
+            f'dectl {pipeline_name} glue {alias} deploy --yes  # no prompt, for the pre-Terraform loop'
         ),
     )
     def deploy(
@@ -624,7 +624,7 @@ def make_glue_job_app(
         update = confirm_glue_job_update(session, job, assume_yes=yes)
         upload_scripts_and_update_job(session, job, sources, update)
 
-    @job_app.command(epilog=f'Example:\n\ndectl {pipeline_name} glue {alias} run --follow')
+    @job_app.command(epilog=f'Example:\n\ndectl {pipeline_name} glue {alias} run --follow  # start a run and tail it until it ends')
     def run(
         follow: Annotated[bool, typer.Option('--follow', '-f', help="Tail the run's logs until it finishes.")] = False,
     ) -> None:
@@ -635,8 +635,8 @@ def make_glue_job_app(
     @job_app.command(
         epilog=(
             'Examples:\n\n'
-            f'dectl {pipeline_name} glue {alias} logs — show the most recent run\n\n'
-            f'dectl {pipeline_name} glue {alias} logs jr_abc123 --follow — tail a specific run'
+            f'dectl {pipeline_name} glue {alias} logs  # show the most recent run\n\n'
+            f'dectl {pipeline_name} glue {alias} logs jr_abc123 --follow  # tail a specific run'
         ),
     )
     def logs(
@@ -666,7 +666,9 @@ def make_glue_job_app(
             started_at = run_log_start(glue, job.name, run_id)
             tail_glue_run(session.client('logs'), run_id, started_at, groups, follow=False)
 
-    @job_app.command(epilog=f'Example:\n\ndectl {pipeline_name} glue {alias} runs --limit 5')
+    @job_app.command(
+        epilog=f'Example:\n\ndectl {pipeline_name} glue {alias} runs --limit 5  # the last five runs, to find one to read with logs'
+    )
     def runs(
         limit: Annotated[int, typer.Option('--limit', '-n', min=0, help='Number of runs to show.')] = 10,
         as_json: Annotated[bool, typer.Option('--json', help='Emit machine-readable JSON to stdout.')] = False,

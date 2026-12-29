@@ -61,8 +61,8 @@ def make_iceberg_table_app(pipeline_name: str, alias: str, table_config: Iceberg
     @table_app.command(
         epilog=(
             'Examples:\n\n'
-            f'dectl {pipeline_name} iceberg {alias} snapshots\n\n'
-            f'dectl {pipeline_name} iceberg {alias} snapshots --limit 50 --json'
+            f'dectl {pipeline_name} iceberg {alias} snapshots  # every commit, newest first, with its row-count change\n\n'
+            f'dectl {pipeline_name} iceberg {alias} snapshots --limit 50 --json  # the latest 50 as JSON, for a script'
         ),
     )
     def snapshots(
@@ -87,7 +87,11 @@ def make_iceberg_table_app(pipeline_name: str, alias: str, table_config: Iceberg
         render_snapshots_table(alias, metadata, found)
 
     @table_app.command(
-        epilog=(f'Examples:\n\ndectl {pipeline_name} iceberg {alias} history\n\ndectl {pipeline_name} iceberg {alias} history --limit 50'),
+        epilog=(
+            'Examples:\n\n'
+            f'dectl {pipeline_name} iceberg {alias} history  # whether a rollback left commits behind\n\n'
+            f'dectl {pipeline_name} iceberg {alias} history --limit 50  # only the 50 most recent changes'
+        ),
     )
     def history(
         limit: Annotated[int | None, limit_option('Log entries to show, the most recent first.')] = None,
@@ -114,8 +118,8 @@ def make_iceberg_table_app(pipeline_name: str, alias: str, table_config: Iceberg
     @table_app.command(
         epilog=(
             'Examples:\n\n'
-            f'dectl {pipeline_name} iceberg {alias} files — how the layout has moved over recent commits\n\n'
-            f'dectl {pipeline_name} iceberg {alias} files main --limit 1 — the layout right now'
+            f'dectl {pipeline_name} iceberg {alias} files  # how the layout has moved over recent commits\n\n'
+            f'dectl {pipeline_name} iceberg {alias} files main --limit 1  # the layout right now'
         ),
     )
     def files(
@@ -150,9 +154,9 @@ def make_iceberg_table_app(pipeline_name: str, alias: str, table_config: Iceberg
     @table_app.command(
         epilog=(
             'Examples:\n\n'
-            f'dectl {pipeline_name} iceberg {alias} diff — what the last commit changed\n\n'
-            f'dectl {pipeline_name} iceberg {alias} diff 4471 — from that snapshot to now\n\n'
-            f'dectl {pipeline_name} iceberg {alias} diff 4471 9108 — between two snapshots'
+            f'dectl {pipeline_name} iceberg {alias} diff  # what the last commit changed\n\n'
+            f'dectl {pipeline_name} iceberg {alias} diff 4471  # from that snapshot to now\n\n'
+            f'dectl {pipeline_name} iceberg {alias} diff 4471 9108  # between two snapshots'
         ),
     )
     def diff(
@@ -186,7 +190,7 @@ def make_iceberg_table_app(pipeline_name: str, alias: str, table_config: Iceberg
         render_diff(alias, comparison)
 
     @table_app.command(
-        epilog=f'Example:\n\ndectl {pipeline_name} iceberg {alias} branches --json',
+        epilog=f'Example:\n\ndectl {pipeline_name} iceberg {alias} branches --json  # every branch and tag a diff can name, for a script',
     )
     def branches(
         limit: Annotated[int | None, limit_option('Refs to show, branches before tags.')] = None,

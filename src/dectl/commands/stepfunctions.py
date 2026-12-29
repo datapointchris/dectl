@@ -269,8 +269,8 @@ def add_definition_verbs(
     @sfn_app.command(
         epilog=(
             'Examples:\n\n'
-            f'dectl {pipeline_name} sfn {alias} plan — show the diff against the live definition\n\n'
-            f'dectl {pipeline_name} sfn {alias} plan --publish — also say which version the live alias would leave'
+            f'dectl {pipeline_name} sfn {alias} plan  # show the diff against the live definition\n\n'
+            f'dectl {pipeline_name} sfn {alias} plan --publish  # also say which version the live alias would leave'
         ),
     )
     def plan(
@@ -297,8 +297,8 @@ def add_definition_verbs(
     @sfn_app.command(
         epilog=(
             'Examples:\n\n'
-            f'dectl {pipeline_name} sfn {alias} deploy — render the definition file and make it the live definition\n\n'
-            f'dectl {pipeline_name} sfn {alias} deploy --publish — also publish a version and move the live alias'
+            f'dectl {pipeline_name} sfn {alias} deploy  # render the definition file and make it the live definition\n\n'
+            f'dectl {pipeline_name} sfn {alias} deploy --publish  # also publish a version and move the live alias'
         ),
     )
     def deploy(
@@ -355,9 +355,9 @@ def make_sfn_machine_app(
     @sfn_app.command(
         epilog=(
             'Examples:\n\n'
-            f'dectl {pipeline_name} sfn {alias} run\n\n'
-            f'dectl {pipeline_name} sfn {alias} run --payload-name nightly-backfill\n\n'
-            f'dectl {pipeline_name} sfn {alias} run --payload-file input.json --follow'
+            f'dectl {pipeline_name} sfn {alias} run  # start an execution with {{}} as its input\n\n'
+            f'dectl {pipeline_name} sfn {alias} run --payload-name nightly-backfill  # start one with a saved payload\n\n'
+            f'dectl {pipeline_name} sfn {alias} run --payload-file input.json --follow  # start one from a file and watch it'
         ),
     )
     def run(
@@ -387,8 +387,8 @@ def make_sfn_machine_app(
     @sfn_app.command(
         epilog=(
             'Examples:\n\n'
-            f'dectl {pipeline_name} sfn {alias} logs — show the most recent execution\n\n'
-            f'dectl {pipeline_name} sfn {alias} logs arn:aws:states:...:execution:... --follow'
+            f'dectl {pipeline_name} sfn {alias} logs  # show the most recent execution\n\n'
+            f'dectl {pipeline_name} sfn {alias} logs arn:aws:states:...:execution:... --follow  # tail one execution by its ARN'
         ),
     )
     def logs(
@@ -408,7 +408,9 @@ def make_sfn_machine_app(
 
         tail_execution_history(client, execution, follow=follow)
 
-    @sfn_app.command(epilog=f'Example:\n\ndectl {pipeline_name} sfn {alias} runs --limit 5')
+    @sfn_app.command(
+        epilog=f'Example:\n\ndectl {pipeline_name} sfn {alias} runs --limit 5  # the last five executions, to find one to read with logs'
+    )
     def runs(
         limit: Annotated[int, typer.Option('--limit', '-n', min=0, help='Number of executions to show.')] = 10,
         as_json: Annotated[bool, typer.Option('--json', help='Emit machine-readable JSON to stdout.')] = False,

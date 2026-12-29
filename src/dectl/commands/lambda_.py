@@ -158,8 +158,8 @@ def make_lambda_function_app(
     @fn_app.command(
         epilog=(
             'Examples:\n\n'
-            f'dectl {pipeline_name} lambda {alias} deploy — update $LATEST only (test with run)\n\n'
-            f'dectl {pipeline_name} lambda {alias} deploy --publish — publish a version and move the live alias'
+            f'dectl {pipeline_name} lambda {alias} deploy  # update $LATEST only (test with run)\n\n'
+            f'dectl {pipeline_name} lambda {alias} deploy --publish  # publish a version and move the live alias'
         ),
     )
     def deploy(
@@ -247,10 +247,10 @@ def add_standard_verbs(fn_app: typer.Typer, pipeline_name: str, alias: str, conf
     @fn_app.command(
         epilog=(
             'Examples:\n\n'
-            f'dectl {pipeline_name} lambda {alias} run\n\n'
-            f'dectl {pipeline_name} lambda {alias} run --payload-name nightly-backfill\n\n'
-            f'dectl {pipeline_name} lambda {alias} run --payload-file event.json\n\n'
-            f'echo \'{{"key": "value"}}\' | dectl {pipeline_name} lambda {alias} run --payload-file -'
+            f'dectl {pipeline_name} lambda {alias} run  # invoke $LATEST with {{}} as the event\n\n'
+            f'dectl {pipeline_name} lambda {alias} run --payload-name nightly-backfill  # invoke it with a saved payload\n\n'
+            f'dectl {pipeline_name} lambda {alias} run --payload-file event.json  # invoke it with an event from a file\n\n'
+            f'echo \'{{"key": "value"}}\' | dectl {pipeline_name} lambda {alias} run --payload-file -  # pipe the event in'
         ),
     )
     def run(
@@ -290,7 +290,7 @@ def add_standard_verbs(fn_app: typer.Typer, pipeline_name: str, alias: str, conf
 
         report_invocation(response, as_json)
 
-    @fn_app.command(epilog=f'Example:\n\ndectl {pipeline_name} lambda {alias} logs --follow')
+    @fn_app.command(epilog=f'Example:\n\ndectl {pipeline_name} lambda {alias} logs --follow  # tail the function while you invoke it')
     def logs(
         follow: Annotated[bool, typer.Option('--follow', '-f', help='Keep tailing new log events (Ctrl-C to stop).')] = False,
     ) -> None:
@@ -312,9 +312,9 @@ def add_durable_verbs(fn_app: typer.Typer, pipeline_name: str, alias: str, confi
     @fn_app.command(
         epilog=(
             'Examples:\n\n'
-            f'dectl {pipeline_name} lambda {alias} run --payload-file event.json\n\n'
-            f'dectl {pipeline_name} lambda {alias} run --async --name order-123 — start and return\n\n'
-            f'dectl {pipeline_name} lambda {alias} run --async --follow — start and watch the steps'
+            f'dectl {pipeline_name} lambda {alias} run --payload-file event.json  # run one execution and wait for its result\n\n'
+            f'dectl {pipeline_name} lambda {alias} run --async --name order-123  # start and return\n\n'
+            f'dectl {pipeline_name} lambda {alias} run --async --follow  # start and watch the steps'
         ),
     )
     def run(
@@ -388,9 +388,9 @@ def add_durable_verbs(fn_app: typer.Typer, pipeline_name: str, alias: str, confi
     @fn_app.command(
         epilog=(
             'Examples:\n\n'
-            f'dectl {pipeline_name} lambda {alias} executions\n\n'
-            f'dectl {pipeline_name} lambda {alias} executions --status FAILED --limit 20\n\n'
-            f'dectl {pipeline_name} lambda {alias} executions --all-versions — across every deploy'
+            f'dectl {pipeline_name} lambda {alias} executions  # the recent executions of the live version\n\n'
+            f'dectl {pipeline_name} lambda {alias} executions --status FAILED --limit 20  # the last 20 that failed\n\n'
+            f'dectl {pipeline_name} lambda {alias} executions --all-versions  # across every deploy'
         ),
     )
     def executions(
@@ -455,8 +455,8 @@ def add_durable_verbs(fn_app: typer.Typer, pipeline_name: str, alias: str, confi
     @fn_app.command(
         epilog=(
             'Examples:\n\n'
-            f'dectl {pipeline_name} lambda {alias} history — the most recent execution\n\n'
-            f'dectl {pipeline_name} lambda {alias} history order-123 --follow'
+            f'dectl {pipeline_name} lambda {alias} history  # the most recent execution\n\n'
+            f'dectl {pipeline_name} lambda {alias} history order-123 --follow  # watch one execution step by step'
         ),
     )
     def history(
@@ -496,9 +496,9 @@ def add_durable_verbs(fn_app: typer.Typer, pipeline_name: str, alias: str, confi
     @fn_app.command(
         epilog=(
             'Examples:\n\n'
-            f'dectl {pipeline_name} lambda {alias} logs — logger output for the most recent execution\n\n'
-            f'dectl {pipeline_name} lambda {alias} logs order-123\n\n'
-            f'dectl {pipeline_name} lambda {alias} logs --all — the whole log group, unscoped'
+            f'dectl {pipeline_name} lambda {alias} logs  # logger output for the most recent execution\n\n'
+            f'dectl {pipeline_name} lambda {alias} logs order-123  # logger output for one execution\n\n'
+            f'dectl {pipeline_name} lambda {alias} logs --all  # the whole log group, unscoped'
         ),
     )
     def logs(

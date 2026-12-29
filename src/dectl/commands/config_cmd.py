@@ -50,7 +50,7 @@ NEEDS_A_PERSON_EXIT = 3
 
 @config_app.command(
     'init',
-    epilog='Example:\n\ndectl config init — write config.yaml and example pipeline files to start from',
+    epilog='Example:\n\ndectl config init  # write config.yaml and example pipeline files to start from',
 )
 def config_init() -> None:
     """Write the starter config.yaml and its example pipeline files. Refuses when config.yaml exists."""
@@ -65,8 +65,8 @@ def config_init() -> None:
     'show',
     epilog=(
         'Examples:\n\n'
-        'dectl config show — the defaults in force and every pipeline with its aliases\n\n'
-        'dectl config show --json — the pipelines as JSON, for a script'
+        'dectl config show  # the defaults in force and every pipeline with its aliases\n\n'
+        'dectl config show --json  # the pipelines as JSON, for a script'
     ),
 )
 def config_show(
@@ -107,8 +107,8 @@ def config_show(
     'path',
     epilog=(
         'Examples:\n\n'
-        'dectl config path — where dectl reads config.yaml, whether or not it exists\n\n'
-        'cd "$(dirname "$(dectl config path)")" — move into the config directory'
+        'dectl config path  # where dectl reads config.yaml, whether or not it exists\n\n'
+        'cd "$(dirname "$(dectl config path)")"  # move into the config directory'
     ),
 )
 def config_path() -> None:
@@ -120,7 +120,7 @@ def config_path() -> None:
 
 @config_app.command(
     'example',
-    epilog='Example:\n\ndectl config example — every option, to read beside the file you are editing',
+    epilog='Example:\n\ndectl config example  # every option, to read beside the file you are editing',
 )
 def config_example() -> None:
     """Print a full example config showing every available option.
@@ -140,8 +140,8 @@ def config_example() -> None:
     'edit',
     epilog=(
         'Examples:\n\n'
-        'dectl config edit — open config.yaml, writing the starter config first if none exists\n\n'
-        'dectl config edit sales — open pipelines/sales.yaml, creating it if it is not there'
+        'dectl config edit  # open config.yaml, writing the starter config first if none exists\n\n'
+        'dectl config edit sales  # open pipelines/sales.yaml, creating it if it is not there'
     ),
 )
 def config_edit(
@@ -184,8 +184,8 @@ def config_edit(
     'validate',
     epilog=(
         'Examples:\n\n'
-        'dectl config validate — check the config loads and every path and bucket it names is usable\n\n'
-        'dectl config validate --json — the outcome and each unusable value, for a script'
+        'dectl config validate  # check the config loads and every path and bucket it names is usable\n\n'
+        'dectl config validate --json  # the outcome and each unusable value, for a script'
     ),
 )
 def config_validate(
