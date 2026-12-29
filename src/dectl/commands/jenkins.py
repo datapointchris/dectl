@@ -7,7 +7,6 @@ from typing import Any
 
 import typer
 
-from dectl.config import CONFIG_PATH
 from dectl.config import DectlConfig
 from dectl.config import JenkinsJobConfig
 from dectl.config import PipelineConfig
@@ -57,7 +56,7 @@ def jenkins_request(config: DectlConfig, method: str, path: str, expected_status
 
     jenkins = config.jenkins
     if not jenkins:
-        error(f'no jenkins config in {CONFIG_PATH}')
+        error('the config has no jenkins block: "dectl config example" shows one, and "dectl config edit" opens the file to add it')
         raise typer.Exit(1)
 
     url = f'{jenkins.url.rstrip("/")}/{path.lstrip("/")}'
