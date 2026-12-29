@@ -11,6 +11,8 @@ from dectl.output import warn
 from dectl.values import ENV_PLACEHOLDER
 from dectl.values import DeclaresValues
 
+# The environment when nothing names one. `Defaults.environment` and the root `--env` default
+# read it, so it is written here alone.
 DEFAULT_ENV = 'dev'
 
 
@@ -33,7 +35,7 @@ class ActiveEnvironment:
 active_environment = ActiveEnvironment()
 
 # Sources that mean the user deliberately asked for an environment, so an env that changes nothing
-# is a mistake worth reporting. A config default or the built-in 'dev' carries no such intent.
+# is a mistake worth reporting. A config default or the built-in DEFAULT_ENV carries no such intent.
 EXPLICIT_ENV_SOURCES = frozenset({'--env', 'DECTL_ENV'})
 
 

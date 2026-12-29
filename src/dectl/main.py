@@ -33,6 +33,7 @@ from dectl.config import PipelineScope
 from dectl.config import loaded_config
 from dectl.config import pipeline_file_stems
 from dectl.config import report_config_error
+from dectl.env import DEFAULT_ENV
 from dectl.env import active_environment
 from dectl.env import set_active_environment
 from dectl.output import Refusal
@@ -265,13 +266,13 @@ def resolve_env_source(ctx: typer.Context) -> str:
     source = ctx.get_parameter_source('env')
     source_name = source.name if source is not None else 'DEFAULT'
     # A DEFAULT source means the option default fired — and that default is sourced from the
-    # config's `environment` field (falling back to 'dev' only when there is no config at all).
+    # config's `environment` field (falling back to DEFAULT_ENV only when there is no config at all).
     return ENV_SOURCE_LABELS.get(source_name, 'config' if SETTINGS else 'default')
 
 
 # config.yaml alone, read at import because the root options' defaults come from it.
 SETTINGS = loaded_config(()).config
-DEFAULT_ENVIRONMENT = SETTINGS.defaults.environment if SETTINGS else 'dev'
+DEFAULT_ENVIRONMENT = SETTINGS.defaults.environment if SETTINGS else DEFAULT_ENV
 
 
 def pipeline_summary(pipeline: PipelineConfig, config: DectlConfig) -> str:

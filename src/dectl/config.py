@@ -26,6 +26,7 @@ from pydantic_core import InitErrorDetails
 from pydantic_core import PydanticCustomError
 
 from dectl.asl import template_text
+from dectl.env import DEFAULT_ENV
 from dectl.env import substitute_env
 from dectl.output import error
 from dectl.output import stderr_console
@@ -304,7 +305,7 @@ class ResourceModel(StrictModel, DeclaresValues):
 class Defaults(StrictModel):
     account_id: str
     region: str = 'us-east-2'
-    environment: str = 'dev'
+    environment: str = DEFAULT_ENV
     # The environments a reader switches between, in the order offered. None declares no list.
     environments: list[str] | None = None
     aws_profile: str = ''
