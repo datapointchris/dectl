@@ -12,6 +12,7 @@ from dectl.output import console
 from dectl.output import info
 from dectl.output import literal_markup
 from dectl.output import strip_control_sequences
+from dectl.output import warn
 
 GLUE_OUTPUT_LOG_GROUP = '/aws-glue/python-jobs/output'
 GLUE_ERROR_LOG_GROUP = '/aws-glue/python-jobs/error'
@@ -337,7 +338,7 @@ def tail_log_groups(logs_client, sources: list[tuple[str, str]], follow: bool = 
                 batch.append((event['timestamp'], prefix, event['message']))
             if cursor.missing and cursor.log_group not in reported_missing:
                 reported_missing.add(cursor.log_group)
-                info(f'log group {cursor.log_group} does not exist')
+                warn(f'log group {cursor.log_group} does not exist')
         render_merged(batch)
 
         if not follow:
@@ -397,7 +398,7 @@ def tail_glue_run(logs_client, run_id: str, started_at: int, follow: bool = True
     # failed before the script started, or the job is Spark and logs to /aws-glue/jobs/*.
     for group, _, cursor in cursors:
         if cursor.missing:
-            info(f'log group {group} does not exist')
+            warn(f'log group {group} does not exist')
 
 
 def lambda_log_group(function_name: str) -> str:
@@ -455,7 +456,7 @@ def tail_lambda_logs(
         new_events = cursor.poll(logs_client)
         if cursor.missing and not reported_missing:
             reported_missing = True
-            info(f'log group {log_group} does not exist')
+            warn(f'log group {log_group} does not exist')
         print_blocks([block for event in new_events for block in render_event(event['message'], prefix='', hide_keys=hide_keys)])
 
         if not new_events:

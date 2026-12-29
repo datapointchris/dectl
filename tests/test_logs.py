@@ -17,6 +17,7 @@ from dectl.logs import tail_glue_run
 from dectl.logs import tail_lambda_logs
 from dectl.logs import tail_log_groups
 from dectl.output import console
+from dectl.output import stderr_console
 from dectl.output import strip_control_sequences
 from tests.conftest import FakeCloudWatchLogs
 from tests.conftest import history_page
@@ -206,12 +207,11 @@ def test_glue_tail_says_when_a_log_group_does_not_exist():
     # the run died before the script ran, or it is a Spark job logging to /aws-glue/jobs/*.
     client = FakeCloudWatchLogs({}, missing_groups=(GLUE_OUTPUT_LOG_GROUP, GLUE_ERROR_LOG_GROUP))
 
-    with console.capture() as capture:
+    with console.capture() as capture, stderr_console.capture() as notes:
         tail_glue_run(client, 'jr_abc123', RUN_START, follow=False)
-    output = capture.get()
 
-    assert 'no log events' in output
-    assert GLUE_OUTPUT_LOG_GROUP in output
+    assert 'no log events' in capture.get()
+    assert GLUE_OUTPUT_LOG_GROUP in notes.get()
 
 
 def test_glue_tail_prints_output_when_the_error_group_does_not_exist():
@@ -328,7 +328,7 @@ def test_tail_log_groups_names_a_group_that_does_not_exist_once(monkeypatch):
 
     reported: list[str] = []
     monkeypatch.setattr('dectl.logs.time.sleep', sleep)
-    monkeypatch.setattr('dectl.logs.info', reported.append)
+    monkeypatch.setattr('dectl.logs.warn', reported.append)
     client = FakeCloudWatchLogs({}, missing_groups=('/aws/lambda/gone',))
     sources = [('svc-a ', '/aws/lambda/a'), ('svc-gone ', '/aws/lambda/gone')]
 

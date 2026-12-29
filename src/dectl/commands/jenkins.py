@@ -14,6 +14,7 @@ from dectl.env import render_env_model
 from dectl.output import emit_document
 from dectl.output import error
 from dectl.output import info
+from dectl.output import stderr_console
 from dectl.output import strip_control_sequences
 from dectl.output import success
 from dectl.run_outcome import run_fields
@@ -279,7 +280,7 @@ def make_jenkins_app(pipeline_name: str, pipeline: PipelineConfig, config: Dectl
 
             if not more_data or not follow:
                 if not follow and more_data:
-                    info('\n[yellow](build still running — use --follow to tail)[/yellow]')
+                    stderr_console.print('\n[yellow](build still running — use --follow to tail)[/yellow]')
                 break
 
             offset = new_offset
