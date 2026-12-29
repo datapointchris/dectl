@@ -286,6 +286,10 @@ func (b *Resources) plan(m *gotermboard.Model, r resource) tea.Cmd {
 		ctx, cancel := context.WithTimeout(ctx, planDeadline)
 		defer cancel()
 		out, err := runner.Command(ctx, verb...).CombinedOutput()
+		// A plan cut off at the deadline would read as a whole one, so it is said and not shown.
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return planShown{title: runner.Line(verb...), err: errors.New("gave no answer in " + planDeadline.String())}
+		}
 		return planShown{title: runner.Line(verb...), text: string(out), err: err}
 	}
 }

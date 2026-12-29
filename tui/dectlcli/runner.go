@@ -21,6 +21,11 @@ import (
 // deadline of the board's, because dectl bounds each of its own waits, such as a Lambda's timeout.
 const ReadDeadline = 30 * time.Second
 
+// WaitDelay is how long a run whose context has ended waits on its output before the pipes are
+// closed. A process that dectl starts can inherit dectl's stdout and stderr and outlive it. Without
+// the delay, Wait would block until that process exits, however far past the deadline.
+const WaitDelay = 3 * time.Second
+
 // Runner runs dectl with the root options that dectl handed the board.
 type Runner struct {
 	// Program is dectl's path.
@@ -59,6 +64,7 @@ func (r Runner) Command(ctx context.Context, verb ...string) *exec.Cmd {
 // environment drops it, so a variable the shell still holds cannot outrank the switch.
 func (r Runner) HandOverCommand(ctx context.Context, verb ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, r.Program, r.Argv(verb...)...)
+	cmd.WaitDelay = WaitDelay
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, "DECTL_ENV=") })
 	if r.EnvFromVariable && r.Env != "" {
 		cmd.Env = append(cmd.Env, "DECTL_ENV="+r.Env)
@@ -162,10 +168,14 @@ func (r Runner) Version(ctx context.Context) string {
 	ctx, cancel := context.WithTimeout(ctx, ReadDeadline)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, r.Program, "--version")
+	cmd.WaitDelay = WaitDelay
 	detach(cmd)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return fmt.Sprintf("dectl --version gave no answer in %s", ReadDeadline)
+	}
 	if err != nil {
 		return "dectl --version failed: " + gotermboard.LastLine(stderr.Bytes(), err)
 	}
