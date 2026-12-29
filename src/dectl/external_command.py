@@ -35,14 +35,15 @@ def replace_process(argv: list[str]) -> NoReturn:
 
 
 def editor_argv() -> list[str]:
-    """The reader's editor, $VISUAL then $EDITOR, as the argv a file's path follows.
+    """The reader's editor, $VISUAL then $EDITOR then vi, as the argv a file's path follows.
 
-    The variable may carry arguments (e.g. "code --wait", "emacsclient -nw"), so it is split and
-    its binary resolved to a full path. That keeps the reader's whole intent, any --wait included,
-    and satisfies bandit's partial-path check (B607) without a nosec."""
-    editor = os.environ.get('VISUAL') or os.environ.get('EDITOR')
-    if not editor:
-        raise Refusal('no editor configured — set $VISUAL or $EDITOR')
+    A variable holding only whitespace counts as unset, as an empty one does, so the split below
+    always has a program to resolve. The variable may carry arguments (e.g. "code --wait",
+    "emacsclient -nw"), so it is split without a shell and its binary resolved to a full path.
+    That keeps the reader's whole intent, any --wait included, and satisfies bandit's
+    partial-path check (B607) without a nosec."""
+    named = (os.environ.get(variable, '').strip() for variable in ('VISUAL', 'EDITOR'))
+    editor = next((value for value in named if value), 'vi')
     parts = shlex.split(editor)
     editor_bin = shutil.which(parts[0])
     if editor_bin is None:

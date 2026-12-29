@@ -67,7 +67,7 @@ shares. Each pipeline is its own file, `pipelines/<name>.yaml`, and the file's n
 pipeline's. `dectl config path` prints the resolved `config.yaml`.
 
 `config init` writes `config.yaml` and two example pipeline files, and refuses when `config.yaml` is
-already there. `config edit` opens `config.yaml` in `$VISUAL`, then `$EDITOR`, writing the starter
+already there. `config edit` opens `config.yaml` in `$VISUAL`, then `$EDITOR`, then `vi`, writing the starter
 first when there is none. `config edit NAME` opens `pipelines/NAME.yaml`, creating a stub when it is
 not there. `dectl config example` prints the starter's files to stdout, each under a line naming
 its path, for reading in one pane while editing in another.
@@ -355,7 +355,7 @@ A payload comes from a file, or from stdin as `-`, never from an inline argument
 ### Named payloads: a body kept beside the config and sent by name
 
 ```bash
-dectl example-pipeline lambda my-function payloads edit nightly-backfill        # opens it in $VISUAL or $EDITOR, as {} where new
+dectl example-pipeline lambda my-function payloads edit nightly-backfill        # opens it in $VISUAL, $EDITOR or vi, as {} where new
 dectl example-pipeline lambda my-function run --payload-name nightly-backfill   # sends it
 dectl example-pipeline lambda my-function payloads                              # lists them; `payloads list --json` too
 ```

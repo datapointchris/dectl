@@ -178,7 +178,7 @@ reads the files on every call. Only a *missing* config yields `None` directly;
 stderr, keeps the rejected value because it identifies an ambiguous location, and disables markup
 because a rejected list renders as `['a']`, which rich would eat as a style tag.
 
-`config edit` resolves the editor via `$VISUAL` → `$EDITOR` with no hardcoded fallback,
+`config edit` resolves the editor via `$VISUAL` → `$EDITOR` → `vi`, skipping a blank variable,
 `shlex.split`s it, and resolves the binary with `shutil.which`, before writing anything. Bare, it
 opens `config.yaml`, seeding the template first if none exists. `config edit NAME` opens
 `pipelines/NAME.yaml`, writing `PIPELINE_STUB` first if it is absent. It and `payloads edit` hand

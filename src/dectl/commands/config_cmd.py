@@ -149,7 +149,7 @@ def config_edit(
         str | None, typer.Argument(help='Open pipelines/PIPELINE.yaml instead of config.yaml, creating it if it is not there.')
     ] = None,
 ) -> None:
-    """Open config.yaml, or one pipeline's file, in your editor ($VISUAL, then $EDITOR).
+    """Open config.yaml, or one pipeline's file, in your editor ($VISUAL, then $EDITOR, then vi).
 
     Seeds a starter config from the template first if none exists. The editor runs in the
     foreground, so a terminal editor (nvim, vim) blocks until you close it; a GUI editor

@@ -4,7 +4,6 @@ import subprocess
 from pathlib import Path
 
 import pytest
-import typer
 import yaml
 
 from dectl.commands.config_cmd import config_app
@@ -12,7 +11,6 @@ from dectl.config import TEMPLATE_CONFIG
 from dectl.config import init_config
 from dectl.config import load_config
 from dectl.config import loaded_config
-from dectl.main import DectlGroup
 from tests.conftest import RefusalRunner
 from tests.conftest import write_config_files
 
@@ -110,21 +108,26 @@ def test_edit_prefers_visual_over_editor(monkeypatch, tmp_path):
     assert 'cat' in invoked[0][0]  # resolved from $VISUAL, not $EDITOR
 
 
-def test_edit_errors_when_no_editor_configured(monkeypatch, tmp_path):
+def test_edit_falls_back_to_vi_when_no_editor_variable_holds_a_program(monkeypatch, tmp_path):
     config_path = tmp_path / 'config.yaml'
     config_path.write_text(TEMPLATE_CONFIG)
     monkeypatch.setattr('dectl.commands.config_cmd.CONFIG_PATH', config_path)
-    monkeypatch.delenv('VISUAL', raising=False)
+    monkeypatch.setenv('VISUAL', '  ')
     monkeypatch.delenv('EDITOR', raising=False)
+    monkeypatch.setattr('dectl.external_command.shutil.which', lambda program: f'/usr/bin/{program}')
 
-    # The root group is what turns a Refusal into an exit.
-    root = typer.Typer(cls=DectlGroup)
-    root.callback()(lambda: None)
-    root.add_typer(config_app, name='config')
+    invoked = []
 
-    result = runner.invoke(root, ['config', 'edit'])
+    def run(cmd, *_args, **_kwargs):
+        invoked.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0)
 
-    assert result.exit_code == 1
+    monkeypatch.setattr('dectl.external_command.run', run)
+
+    result = runner.invoke(config_app, ['edit'])
+
+    assert result.exit_code == 0
+    assert invoked == [['/usr/bin/vi', str(config_path)]]
 
 
 BAD_CONFIG = 'defaults:\n  account_id: "1"\npipelines:\n  p:\n    step_function: {}\n'

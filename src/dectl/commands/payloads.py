@@ -57,7 +57,7 @@ def make_payloads_app(pipeline_name: str, kind: str, alias: str) -> typer.Typer:
         epilog=f'Example:\n\n{command} payloads edit nightly-backfill — then {command} run --payload-name nightly-backfill',
     )
     def edit(name: Annotated[str, typer.Argument(help='The payload to open, written as {} first where it is new.')]) -> None:
-        """Open one named payload in your editor ($VISUAL, then $EDITOR), creating it as {} where it is missing.
+        """Open one named payload in your editor ($VISUAL, then $EDITOR, then vi), creating it as {} where it is missing.
 
         It is plain JSON, sent as written to every environment, so nothing in it is substituted."""
         if fault := payload_name_fault(name):
